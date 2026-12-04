@@ -3,6 +3,7 @@
 **Local-first, zero-API-key Market & Product Intelligence workbench.**  
 Multi-region e-commerce product scraping (RO, EU, US + independent DTC), deterministic FX/VAT analytics, Voice-of-Customer mining, and unit economics—running directly inside your AI coding editor (**Google Antigravity**, **Claude Code**, **Codex**, **Cursor**) using your existing subscription.
 
+[![CI](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml/badge.svg)](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -106,6 +107,18 @@ With optional flags:
 4. **Deterministic Stats:** Computes exact quartiles, HHI concentration, saturation, EAN SKU spreads, and cross-region arbitrage via `scripts/compute_stats.ts`.
 5. **Grounded Synthesis:** Your editor agent synthesizes buyer pain points, ad hooks, SEO clusters, and a *Build vs. Beat* blueprint from the raw evidence into `synthesis.json`.
 6. **Validate & Commit:** `scripts/validate_and_commit.ts` enforces `MarketRunPayloadSchema`, commits atomically to SQLite, and returns `http://localhost:3000/runs/<slug>`.
+
+---
+
+## Dashboard Preview
+
+| Overview & Cross-Region Arbitrage | Products & CMS/Pixel Fingerprinting |
+| :---: | :---: |
+| ![MarketQuarry Overview](docs/screenshots/dashboard-overview.png) | ![Products & Competitors Table](docs/screenshots/products-table.png) |
+
+**Build vs. Beat Blueprint & Localized Unit Economics Sandbox**
+
+![Build Blueprint & Margin Sandbox](docs/screenshots/blueprint-sandbox.png)
 
 ---
 
