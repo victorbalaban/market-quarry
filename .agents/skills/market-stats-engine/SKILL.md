@@ -1,0 +1,44 @@
+---
+name: market-stats-engine
+description: Runs deterministic market analytics over scraped commerce and DTC listings, caching daily Frankfurter/ECB FX rates, stripping regional VAT (RO 21%, DE 19%, FR/UK 20%, NL 21%, PL 23%, US 0%), and computing Net/Gross EUR medians, IQR, HHI, saturation, EAN spreads, and cross-region arbitrage scores.
+license: MIT
+compatibility: Requires Node.js >= 20 and tsx.
+metadata:
+  author: MarketQuarry
+  version: "1.1"
+allowed-tools: Bash Read
+---
+
+# Market Stats Engine
+
+Never compute medians, quartiles, VAT adjustments, HHI, or revenue bands manually in prose. Always run the deterministic TypeScript analytics engine over `raw/commerce_raw.json` (and `raw/dtc_raw.json` when present).
+
+## Execution
+
+```bash
+npx tsx scripts/compute_stats.ts --runId "<runId>"
+```
+
+Or via skill wrapper:
+```bash
+npx tsx .agents/skills/market-stats-engine/scripts/run_stats.ts --runId "<runId>"
+```
+
+## Currency & VAT Normalization
+
+- **Daily FX Cache (`data/fx-cache.json`):** Fetches `https://api.frankfurter.app/latest?from=EUR` once per day and falls back to `FALLBACK_EUR_RATES` when offline.
+- **VAT Rules (`src/lib/fx-vat.ts`):**
+  - **US:** `vatIncluded: false`, `vatRate: 0`.
+  - **RO:** `vatIncluded: true`, `vatRate: 0.21` (21% standard VAT; `0.11` reduced rate constant available).
+  - **EU / UK:** `vatIncluded: true`, `DE: 0.19`, `FR/GB/AT: 0.20`, `NL/ES/BE/CZ: 0.21`, `IT: 0.22`, `PL: 0.23`, `SE: 0.25`, `HU: 0.27`.
+- Normalizes every listing into `netPriceEur`, `grossPriceEur`, and `price` (USD).
+
+## Computed Outputs (`data/runs/<runId>/analytics.json`)
+
+- **Descriptive & Distribution (`statsProvenance.dataType = "verified"`):** `minPrice`, `maxPrice`, `meanPrice`, `p25Price`, `medianPrice`, `p75Price`, `iqrPrice`, `medianNetEur`, `medianGrossEur`, `weightedRating`, `priceHistogram`, `scatterPoints`.
+- **Cross-Region & Channel Analytics:**
+  - `regionalBreakdown`: `RO` vs. `EU` vs. `US` listing counts, median Net/Gross EUR, P25/P75, avg rating, and DTC vs. Marketplace counts.
+  - `channelSpread`: `marketplaceMedianNetEur`, `independentDtcMedianNetEur`, `priceComparatorMedianNetEur`, `dtcPremiumPercent`.
+  - `eanSkuSpreads`: Price dispersion across identical `gtinEan` SKUs.
+  - `crossRegionArbitrage`: `opportunityScore` (`0–100`), `netSpreadEur`, `spreadPercent`, and provenance.
+- **Saturation & Revenue Band (`dataType = "estimated"`):** `hhiConcentration`, `top3BrandSharePercent`, `saturationScore`, and transparent `estimatedMarketRevenue` band.

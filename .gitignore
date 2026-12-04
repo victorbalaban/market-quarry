@@ -39,3 +39,21 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local MarketQuarry database and raw scrapes
+/data/*.db*
+/data/runs/
+/data/fx-cache.json
+
+# temporary Playwright MCP snapshots
+/.playwright-mcp/
+
+# impeccable local & runtime state (keep PRODUCT.md, DESIGN.md, config.json, surfaces/, design.json, live/config.json, critique/ignore.md)
+/.impeccable/config.local.json
+/.impeccable/questions/
+/.impeccable/mocks/
+/.impeccable/review/
+/.impeccable/critique/*
+!/.impeccable/critique/ignore.md
+/.impeccable/live/sessions/
+/.impeccable/live/roots.json

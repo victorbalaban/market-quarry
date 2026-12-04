@@ -1,36 +1,161 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MarketQuarry
 
-## Getting Started
+**Local-first, zero-API-key Market & Product Intelligence workbench.**  
+Multi-region e-commerce product scraping (RO, EU, US + independent DTC), deterministic FX/VAT analytics, Voice-of-Customer mining, and unit economics—running directly inside your AI coding editor (**Google Antigravity**, **Claude Code**, **Codex**, **Cursor**) using your existing subscription.
 
-First, run the development server:
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-Local--First-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![Playwright](https://img.shields.io/badge/Playwright-Multi--Region-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## Why MarketQuarry?
+
+Most market research and product-scraping tools are either locked behind expensive SaaS subscriptions, rely on brittle single-region scripts, or wrap an LLM that hallucinates pricing and margin math.
+
+**MarketQuarry** separates **deterministic data collection & math** from **AI synthesis**:
+
+- **Zero External LLM API Keys:** All qualitative synthesis happens inside your AI coding editor session using your existing subscription. The Next.js dashboard is a fast, deterministic local viewer and unit-economics sandbox.
+- **Multi-Region & Cross-Border Ready:** Scrapes marketplaces and SERP page-1 independent DTC storefronts across **Romania (RO)**, **Europe (EU)**, and the **United States (US)**, stripping regional VAT and normalizing to Gross & Net `EUR`, `RON`, and `USD` via cached Frankfurter/ECB FX rates.
+- **Verified vs. Estimated Provenance:** Every scraped listing and verbatim quote is tagged `verified`; modeled outputs (revenue bands, saturation, HHI, arbitrage scores) are tagged `estimated` with explicit formulas, confidence levels, and source URLs.
+- **Local-First SQLite Storage:** All runs, FX caches, and raw scrapes stay on your machine in `data/market.db` and `data/runs/`.
+
+---
+
+## Supported Regions & Data Sources
+
+| Region / Channel | Sources | Normalization & Signals |
+| :--- | :--- | :--- |
+| **Romania (RO)** | `emag.ro`, `compari.ro`, `altex.ro`, `trendyol.ro` | Native `RON` preserved; 21% VAT stripped for Net EUR/USD comparison |
+| **Europe (EU)** | `amazon.de`, `idealo.de`, `etsy.com`, `allegro.pl`, `bol.com`, `ebay.de` | `EUR` / `PLN` / `GBP` normalized via ECB FX; regional VAT stripped (DE 19%, FR/UK 20%, NL 21%, PL 23%) |
+| **United States (US)** | `amazon.com`, `etsy.com`, `walmart.com`, `ebay.com` | Native `USD` (0% VAT baseline) |
+| **Independent DTC** | SERP page-1 localized storefronts (`dtc_raw.json`) | 4-tier Schema.org / Shopify / CTA / DOM extractor, CMS & ad pixel fingerprinting, local shipping signals |
+| **Social & VoC** | YouTube, Reddit (incl. RO/EU subreddits), TikTok | Video transcripts/metadata, community threads, verbatim buyer pain points & ad hooks |
+
+---
+
+## Architecture & Pipeline
+
+```mermaid
+flowchart LR
+  A["/marketquarry query"] --> B["init_run.ts\nSQLite + Run Dir"]
+  B --> C["scrape_commerce.ts\nRO / EU / US + DTC"]
+  B --> D["scrape_social.ts\nYouTube / Reddit / TikTok"]
+  C --> E["compute_stats.ts\nECB FX + VAT + HHI + IQR"]
+  D --> F["Editor AI Synthesis\nsynthesis.json"]
+  E --> F
+  E --> G["validate_and_commit.ts\nZod Schema -> SQLite"]
+  F --> G
+  G --> H["Next.js Dashboard\nlocalhost:3000/runs/slug"]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Stack
+- **Frontend & Server:** Next.js 15 (App Router), TypeScript, Tailwind CSS v4, shadcn/ui, Recharts, TanStack Table v9.
+- **Database & Contracts:** Local SQLite (`better-sqlite3` + Drizzle ORM) at `data/market.db`, strictly validated against shared Zod schemas in [`src/lib/schema.ts`](src/lib/schema.ts).
+- **Scraping & Analytics:** Playwright (`scripts/scrape_commerce.ts`), social VoC collector (`scripts/scrape_social.ts`), deterministic FX/VAT engine (`scripts/compute_stats.ts`), and atomic validator (`scripts/validate_and_commit.ts`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Quick Start
 
-## Learn More
+### Prerequisites
+- **Node.js** `>= 20` and `npm`
+- **Playwright browsers** (installed automatically or via `npx playwright install chromium`)
+- An AI coding editor (**Google Antigravity**, **Claude Code**, **Codex**, or **Cursor**) for running `/marketquarry` workflows
 
-To learn more about Next.js, take a look at the following resources:
+### Installation
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+git clone https://github.com/victorbalaban/market-quarry.git
+cd market-quarry
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+npm install
+npm run db:seed         # Seeds a demo run into data/market.db
+npm run setup:agents    # Symlinks .claude/skills -> .agents/skills and CLAUDE.md -> AGENTS.md
+npm run dev             # Starts http://localhost:3000
+```
 
-## Deploy on Vercel
+Open `http://localhost:3000` to browse runs, or jump straight to the seeded demo:  
+`http://localhost:3000/runs/portable-espresso-maker-travel-camping`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Usage Inside Your AI Coding Editor
+
+Run a full multi-region research pipeline directly from your editor chat:
+
+```text
+/marketquarry "portable espresso maker for travel and camping"
+```
+
+With optional flags:
+
+```text
+/marketquarry "espressor portabil" --regions=RO,EU --include-dtc=true
+/marketquarry "ergonomic vertical mouse" --regions=EU,US --type=physical
+/marketquarry "invoice automation for freelancers" --type=digital_saas
+```
+
+### Pipeline Stages
+
+1. **Initialize:** Creates a tracked run in `data/market.db` and `data/runs/<run-id>/raw/` via `scripts/init_run.ts`.
+2. **Commerce & DTC Scrape:** Runs Playwright across regional marketplaces and SERP page-1 independent DTC storefronts (`scripts/scrape_commerce.ts`).
+3. **Social & VoC Scrape:** Collects YouTube, Reddit, and TikTok discussions and verbatim buyer quotes (`scripts/scrape_social.ts`).
+4. **Deterministic Stats:** Computes exact quartiles, HHI concentration, saturation, EAN SKU spreads, and cross-region arbitrage via `scripts/compute_stats.ts`.
+5. **Grounded Synthesis:** Your editor agent synthesizes buyer pain points, ad hooks, SEO clusters, and a *Build vs. Beat* blueprint from the raw evidence into `synthesis.json`.
+6. **Validate & Commit:** `scripts/validate_and_commit.ts` enforces `MarketRunPayloadSchema`, commits atomically to SQLite, and returns `http://localhost:3000/runs/<slug>`.
+
+---
+
+## Dashboard Views
+
+1. **Overview:** Verified KPI strip, Price Distribution histogram, Price vs. Rating opportunity scatter plot, Saturation & HHI concentration breakdown, and regional currency/VAT splits.
+2. **Products & Competitors:** Searchable, multi-filter TanStack Table with native currency display, provenance drawers, and RFC-4180 CSV export.
+3. **Voice of Customer & Social:** Ranked buyer pain points, unmet feature requests, and filterable YouTube/Reddit/TikTok evidence cards.
+4. **Marketing & Sales:** Ad hook swipe file, 2×2 competitive positioning matrix, pricing tier analysis, and SEO keyword clusters.
+5. **Build Blueprint & Margin Sandbox:** Actionable *Build vs. Beat* product spec plus an interactive Unit Economics calculator benchmarked against the scraped market median.
+6. **Provenance Sheet & Live Polling:** Transparent audit trail distinguishing **Verified** scraped facts from **Estimated** models with formulas, confidence levels, and source URLs.
+
+---
+
+## Cross-Editor & MCP Setup
+
+- **Claude Code compatibility:** `npm run setup:agents` creates `.claude/skills -> ../.agents/skills` and `CLAUDE.md -> AGENTS.md`.
+- **Optional Playwright MCP:** Copy [`mcp_config.example.json`](mcp_config.example.json) into your editor's MCP configuration if you also want interactive browser MCP tools alongside the CLI scripts.
+- **Custom DB Path:** Set `MARKETQUARRY_DB_PATH` in your environment to override the default `data/market.db` location.
+
+---
+
+## Data Integrity & Anti-Bot Compliance
+
+- **No Hallucinated Numbers:** Statistics are never computed in AI prose; all medians, IQRs, HHI scores, and FX/VAT conversions come from `scripts/compute_stats.ts`.
+- **No Anti-Bot / CAPTCHA Bypass:** MarketQuarry never solves, clicks through, or bypasses CAPTCHAs or bot challenges. Blocked sources are logged transparently in `diagnostics` and gracefully skipped in favor of accessible sources.
+
+---
+
+## Scripts Reference
+
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start Next.js local server on `http://localhost:3000` |
+| `npm run build` | Build production Next.js bundle |
+| `npm run typecheck` | Run `tsc --noEmit` across app and scripts |
+| `npm run lint` | Run ESLint |
+| `npm run db:seed` | Seed demo run into `data/market.db` |
+| `npm run setup:agents` | Create `.claude/skills` and `CLAUDE.md` symlinks |
+
+---
+
+## Contributing
+
+Contributions are welcome—especially new regional marketplace adapters, social collectors, and dashboard improvements. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before opening a pull request.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+## License
+
+Released under the [MIT License](LICENSE).
