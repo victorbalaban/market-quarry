@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MarketQuarry — Local-First, Zero-API-Key Market &amp; Product Intelligence</title>
+  <meta
+    name="description"
+    content="Open-source multi-region e-commerce scraping (RO, EU, US + independent DTC), deterministic ECB FX/VAT analytics, Voice-of-Customer mining, and unit economics inside your AI coding editor."
+  />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="MarketQuarry — Local-First Market &amp; Product Intelligence" />
+  <meta
+    property="og:description"
+    content="Zero external LLM API keys. Multi-region RO/EU/US marketplace &amp; DTC scraping, VAT-stripped price analytics, and audit-ready SQLite reports."
+  />
+  <meta property="og:url" content="https://victorbalaban.github.io/market-quarry/" />
+  <meta property="og:image" content="https://victorbalaban.github.io/market-quarry/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="MarketQuarry — Local-First Market &amp; Product Intelligence" />
+  <meta
+    name="twitter:description"
+    content="Multi-region product scraping, deterministic FX/VAT math, and VoC synthesis running on your existing AI coding editor subscription."
+  />
+  <meta name="twitter:image" content="https://victorbalaban.github.io/market-quarry/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="MarketQuarry Home">
+        <img src="assets/logo.svg" alt="" width="24" height="24" />
+        <span>Market<span class="brand-accent">Quarry</span></span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#pipeline">Pipeline</a>
+        <a href="#dashboard">Dashboard</a>
+        <a href="#regions">Regions &amp; VAT</a>
+        <a href="#integrity">Provenance</a>
+        <a href="#quickstart">Quick Start</a>
+      </nav>
+
+      <div class="header-actions">
+        <a
+          class="btn btn-outline"
+          href="https://github.com/victorbalaban/market-quarry"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a class="btn btn-primary" href="#quickstart">Run Locally</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section id="top" class="hero-section">
+      <div class="container hero-grid">
+        <div>
+          <h1 class="hero-title">
+            Multi-region market intelligence inside your AI coding editor.
+          </h1>
+          <p class="hero-lead">
+            MarketQuarry is an open-source, local-first workbench that scrapes marketplaces and independent DTC stores across Romania, Europe, and the US, strips regional VAT using cached ECB FX rates, mines YouTube/Reddit/TikTok buyer complaints, and commits audit-ready reports to SQLite—requiring <strong>zero external LLM API keys</strong>.
+          </p>
+
+          <div class="hero-cta-row">
+            <a class="btn btn-cobalt btn-lg" href="#quickstart">
+              <span>Clone &amp; Seed in 60s</span>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </a>
+            <a
+              class="btn btn-outline btn-lg"
+              href="https://github.com/victorbalaban/market-quarry"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>Browse Source (MIT)</span>
+            </a>
+          </div>
+
+          <div class="command-bar" aria-label="Primary slash command">
+            <pre class="command-code" id="hero-slash-cmd"><span class="command-slash">/marketquarry</span> "portable espresso maker" <span class="command-flags">--regions=RO,EU,US --include-dtc=true</span></pre>
+            <button type="button" class="copy-btn" data-copy-target="hero-slash-cmd" aria-label="Copy slash command">
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+              </svg>
+              <span data-copy-label>Copy</span>
+            </button>
+          </div>
+
+          <div class="editor-strip" aria-label="Supported AI coding editors">
+            <span class="editor-strip-label">Runs on your existing subscription:</span>
+            <span class="editor-pill">Google Antigravity</span>
+            <span class="editor-pill">Claude Code</span>
+            <span class="editor-pill">Codex</span>
+            <span class="editor-pill">Cursor</span>
+          </div>
+        </div>
+
+        <aside class="sample-panel" aria-label="Interactive seeded run preview">
+          <div class="sample-toolbar">
+            <div class="sample-title-group">
+              <h2 class="sample-run-title">Portable Espresso Maker for Travel &amp; Camping</h2>
+              <p class="sample-run-meta">run_demo_portable_espresso_2026 · SQLite seeded run</p>
+            </div>
+
+            <div class="sample-controls">
+              <div class="segmented" role="group" aria-label="Display currency">
+                <button type="button" data-currency="EUR" aria-pressed="true">EUR</button>
+                <button type="button" data-currency="RON" aria-pressed="false">RON</button>
+                <button type="button" data-currency="USD" aria-pressed="false">USD</button>
+              </div>
+              <div class="segmented segmented-cobalt" role="group" aria-label="VAT mode">
+                <button type="button" data-vat-mode="net" aria-pressed="true">Net Ex-VAT</button>
+                <button type="button" data-vat-mode="gross" aria-pressed="false">Gross</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sample-body">
+            <div class="kpi-strip">
+              <div class="kpi-box">
+                <div class="kpi-head">
+                  <span class="kpi-label">Listings</span>
+                  <span class="badge badge-verified">Verified</span>
+                </div>
+                <p class="kpi-value tabular-nums">17</p>
+                <p class="kpi-sub tabular-nums">24,253 reviews · 4.47★</p>
+              </div>
+
+              <div class="kpi-box">
+                <div class="kpi-head">
+                  <span class="kpi-label" id="sample-vat-label">Net Ex-VAT</span>
+                  <span class="badge badge-verified">Verified</span>
+                </div>
+                <p class="kpi-value tabular-nums" id="sample-median-value">€109.06</p>
+                <p class="kpi-sub tabular-nums" id="sample-median-sub">IQR (P25–P75) €73.95 – €124.42</p>
+              </div>
+
+              <div class="kpi-box">
+                <div class="kpi-head">
+                  <span class="kpi-label">Saturation</span>
+                  <span class="badge badge-estimated">Estimated</span>
+                </div>
+                <p class="kpi-value tabular-nums">51 / 100</p>
+                <p class="kpi-sub tabular-nums">HHI 4012 · Top-3 92.12%</p>
+              </div>
+            </div>
+
+            <div class="region-bars-card">
+              <div class="region-bars-head">
+                <h3 class="region-bars-title">Regional Median Comparison (Toggle EUR / RON / USD &amp; VAT above)</h3>
+                <span class="badge badge-neutral">ECB FX · 2026-12-05</span>
+              </div>
+
+              <div class="region-bar-list">
+                <div class="region-row">
+                  <div>
+                    <span class="region-name">Romania (RO)</span>
+                    <span class="region-vat-note">21% VAT · n=5</span>
+                  </div>
+                  <div class="bar-track" aria-hidden="true">
+                    <div class="bar-fill" id="bar-RO" style="width: 100%"></div>
+                  </div>
+                  <div class="region-price tabular-nums" id="price-RO">€120.44</div>
+                </div>
+
+                <div class="region-row">
+                  <div>
+                    <span class="region-name">Europe (EU)</span>
+                    <span class="region-vat-note">19–23% VAT · n=5</span>
+                  </div>
+                  <div class="bar-track" aria-hidden="true">
+                    <div class="bar-fill" id="bar-EU" style="width: 80%"></div>
+                  </div>
+                  <div class="region-price tabular-nums" id="price-EU">€96.55</div>
+                </div>
+
+                <div class="region-row">
+                  <div>
+                    <span class="region-name">United States</span>
+                    <span class="region-vat-note">0% VAT · n=7</span>
+                  </div>
+                  <div class="bar-track" aria-hidden="true">
+                    <div class="bar-fill" id="bar-US" style="width: 84%"></div>
+                  </div>
+                  <div class="region-price tabular-nums" id="price-US">€101.65</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="arbitrage-callout">
+              <div>
+                <p class="arbitrage-headline" id="sample-arbitrage-spread">RO trades +24.7% above EU (€23.89 spread)</p>
+                <p class="arbitrage-sub">Independent DTC stores price +9.9% vs. marketplaces · OutIn Nano EAN spread +17.9%</p>
+              </div>
+              <div class="arbitrage-score tabular-nums">Arbitrage 65/100</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="pipeline" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Deterministic scraping and math, separated from AI synthesis</h2>
+          <p class="section-desc">
+            Most research wrappers let an LLM invent pricing tables and margins. MarketQuarry runs Playwright scrapers and TypeScript statistical scripts for every number, restricts your editor agent to synthesizing qualitative evidence, and enforces a shared Zod contract before anything reaches SQLite.
+          </p>
+        </div>
+
+        <div class="pipeline-rail">
+          <article class="pipeline-step">
+            <div>
+              <div class="pipeline-step-top">
+                <span class="pipeline-cmd">init_run.ts</span>
+                <span class="badge badge-neutral">Script</span>
+              </div>
+              <h3>Initialize Run</h3>
+              <p>Creates a tracked run in <code>data/market.db</code> and raw workspace folders under <code>data/runs/</code>.</p>
+            </div>
+          </article>
+
+          <article class="pipeline-step">
+            <div>
+              <div class="pipeline-step-top">
+                <span class="pipeline-cmd">scrape_commerce.ts</span>
+                <span class="badge badge-verified">Verified</span>
+              </div>
+              <h3>Commerce &amp; DTC</h3>
+              <p>Collects RO, EU, and US marketplaces plus SERP page-1 DTC stores, CMS stacks, and tracking pixels.</p>
+            </div>
+          </article>
+
+          <article class="pipeline-step">
+            <div>
+              <div class="pipeline-step-top">
+                <span class="pipeline-cmd">scrape_social.ts</span>
+                <span class="badge badge-verified">Verified</span>
+              </div>
+              <h3>VoC &amp; Social</h3>
+              <p>Gathers YouTube metadata/transcripts, Reddit threads (including RO/EU subs), and TikTok hooks.</p>
+            </div>
+          </article>
+
+          <article class="pipeline-step">
+            <div>
+              <div class="pipeline-step-top">
+                <span class="pipeline-cmd">compute_stats.ts</span>
+                <span class="badge badge-verified">Deterministic</span>
+              </div>
+              <h3>FX, VAT &amp; Stats</h3>
+              <p>Strips regional VAT, caches Frankfurter/ECB rates, and computes IQR, HHI, saturation, and EAN spreads.</p>
+            </div>
+          </article>
+
+          <article class="pipeline-step pipeline-step-ai">
+            <div>
+              <div class="pipeline-step-top">
+                <span class="pipeline-cmd">synthesis.json</span>
+                <span class="badge badge-cobalt">Editor AI</span>
+              </div>
+              <h3>Grounded Synthesis</h3>
+              <p>Your editor session synthesizes buyer pain points, ad hooks, SEO clusters, and a Build vs. Beat spec from raw files.</p>
+            </div>
+          </article>
+
+          <article class="pipeline-step">
+            <div>
+              <div class="pipeline-step-top">
+                <span class="pipeline-cmd">validate_and_commit.ts</span>
+                <span class="badge badge-neutral">Zod Gate</span>
+              </div>
+              <h3>Validate &amp; Commit</h3>
+              <p>Enforces <code>MarketRunPayloadSchema</code>, commits atomically to SQLite, and returns the local report URL.</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="pipeline-footer-note">
+          <span><strong>Single contract:</strong> <code>src/lib/schema.ts</code> is shared across the Next.js App Router UI, Drizzle/SQLite repository, and CLI scripts.</span>
+          <span class="badge badge-neutral">Next.js 15 · TypeScript · SQLite · Playwright</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="dashboard" class="section section-surface">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Inspect the local Next.js dashboard before you clone</h2>
+          <p class="section-desc">
+            Every run opens in a fast local viewer at <code>localhost:3000/runs/&lt;slug&gt;</code> with global currency/VAT toggles, RFC-4180 CSV export, Markdown brief export, and provenance drawers on every metric.
+          </p>
+        </div>
+
+        <div class="preview-tabs" role="tablist" aria-label="Dashboard views">
+          <button type="button" class="preview-tab" role="tab" aria-selected="true" data-view-tab="overview">
+            Overview &amp; Arbitrage
+          </button>
+          <button type="button" class="preview-tab" role="tab" aria-selected="false" data-view-tab="products">
+            Products &amp; DTC Fingerprinting
+          </button>
+          <button type="button" class="preview-tab" role="tab" aria-selected="false" data-view-tab="blueprint">
+            Build Blueprint &amp; Margin Sandbox
+          </button>
+        </div>
+
+        <div class="preview-frame">
+          <div class="preview-chrome">
+            <span class="preview-url" id="preview-url">http://localhost:3000/runs/portable-espresso-maker-travel-camping</span>
+            <span class="badge badge-verified" id="preview-badge">VERIFIED + ESTIMATED</span>
+          </div>
+          <div class="preview-img-wrap">
+            <img
+              id="preview-img"
+              class="preview-img"
+              src="assets/dashboard-overview.png"
+              alt="MarketQuarry Overview dashboard showing Verified KPI strip, regional Net Ex-VAT median bar chart, and cross-region arbitrage panel"
+              width="2880"
+              height="1800"
+            />
+          </div>
+          <div class="preview-caption-bar">
+            <div>
+              <h3 class="preview-caption-title" id="preview-caption-title">Overview &amp; Cross-Region Arbitrage</h3>
+              <p class="preview-caption-text" id="preview-caption-text">
+                Verified KPI strip (17 listings, 24,253 reviews, 4.47 weighted rating), regional Net Ex-VAT median comparison, and GTIN/EAN cross-region spread detection (+24.7% RO over EU).
+              </p>
+            </div>
+            <a class="btn btn-outline" href="#quickstart">Try Demo Locally</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="regions" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Apples-to-apples pricing across RO, EU, US, and independent DTC</h2>
+          <p class="section-desc">
+            Regional marketplaces display different currencies and tax rules. MarketQuarry preserves every native price while stripping VAT and normalizing to Net and Gross <code>EUR</code>, <code>RON</code>, and <code>USD</code>.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Region / Channel</th>
+                <th>Supported Sources</th>
+                <th>VAT &amp; FX Normalization</th>
+                <th>Extracted Signals</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Romania (RO)</strong></td>
+                <td>
+                  <div class="source-list">
+                    <span class="source-tag">emag.ro</span>
+                    <span class="source-tag">compari.ro</span>
+                    <span class="source-tag">altex.ro</span>
+                    <span class="source-tag">trendyol.ro</span>
+                  </div>
+                </td>
+                <td class="tabular-nums">Native <code>RON</code> preserved; <strong>21% VAT</strong> stripped for Net comparison via ECB FX</td>
+                <td>COD (ramburs) &amp; easybox parcel locker availability, EAN/GTIN matching</td>
+              </tr>
+              <tr>
+                <td><strong>Europe (EU)</strong></td>
+                <td>
+                  <div class="source-list">
+                    <span class="source-tag">amazon.de</span>
+                    <span class="source-tag">idealo.de</span>
+                    <span class="source-tag">etsy.com</span>
+                    <span class="source-tag">allegro.pl</span>
+                    <span class="source-tag">bol.com</span>
+                    <span class="source-tag">ebay.de</span>
+                  </div>
+                </td>
+                <td class="tabular-nums"><code>EUR</code> / <code>PLN</code> / <code>GBP</code> normalized; strips DE 19%, FR/UK 20%, NL 21%, PL 23%</td>
+                <td>Marketplace vs. price-comparator spread, cross-border GTIN arbitrage</td>
+              </tr>
+              <tr>
+                <td><strong>United States (US)</strong></td>
+                <td>
+                  <div class="source-list">
+                    <span class="source-tag">amazon.com</span>
+                    <span class="source-tag">etsy.com</span>
+                    <span class="source-tag">walmart.com</span>
+                    <span class="source-tag">ebay.com</span>
+                  </div>
+                </td>
+                <td class="tabular-nums">Native <code>USD</code> (<strong>0% VAT</strong> baseline) converted via cached Frankfurter rates</td>
+                <td>Prime/FBA fulfillment, review velocity moat, price-vs-rating zones</td>
+              </tr>
+              <tr>
+                <td><strong>Independent DTC</strong></td>
+                <td>
+                  <div class="source-list">
+                    <span class="source-tag">SERP Page-1 Stores</span>
+                    <span class="source-tag">dtc_raw.json</span>
+                  </div>
+                </td>
+                <td>Localized country &amp; currency detection with GDPR cookie banner dismissal</td>
+                <td>4-tier Schema.org/Shopify extractor, CMS &amp; ad pixel fingerprinting, Meta Ad Library link</td>
+              </tr>
+              <tr>
+                <td><strong>Social &amp; VoC</strong></td>
+                <td>
+                  <div class="source-list">
+                    <span class="source-tag">YouTube</span>
+                    <span class="source-tag">Reddit (incl. RO/EU)</span>
+                    <span class="source-tag">TikTok</span>
+                  </div>
+                </td>
+                <td>Graceful fallbacks when yt-dlp or Reddit JSON endpoints are rate-limited</td>
+                <td>Verbatim buyer quotes, ranked pain points, unmet feature gaps, ad hooks</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="integrity" class="section section-surface">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Audit-ready provenance and anti-bot restraint</h2>
+          <p class="section-desc">
+            Every card and metric in MarketQuarry carries its provenance contract. Scraped facts are never blurred with modeled estimates, and blocked sites are logged rather than bypassed.
+          </p>
+        </div>
+
+        <div class="split-grid">
+          <div class="panel-card">
+            <div class="panel-card-head">
+              <h3>Verified vs. Estimated Contract</h3>
+              <div style="display:flex;gap:0.4rem;">
+                <span class="badge badge-verified">Verified</span>
+                <span class="badge badge-estimated">Estimated</span>
+              </div>
+            </div>
+            <p>
+              Every number in the UI exposes its data type, confidence tier, sample size, methodology, and clickable source URLs.
+            </p>
+            <ul class="fact-list">
+              <li>
+                <svg class="fact-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+                <span><strong>Verified:</strong> Raw listing prices, ratings, review counts, GTIN/EAN codes, detected tracking pixels, and verbatim VoC quotes.</span>
+              </li>
+              <li>
+                <svg class="fact-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10 2v7.31" />
+                  <path d="M14 9.3V1.99" />
+                  <path d="M8.5 2h7" />
+                  <path d="M14 9.3a6.5 6.5 0 1 1-4 0" />
+                </svg>
+                <span><strong>Estimated:</strong> Market saturation score, HHI concentration, arbitrage opportunity score, revenue bands, and margin scenarios.</span>
+              </li>
+            </ul>
+            <div class="formula-block">
+              saturation = 0.45 * min(100, medianReviews/1500*100) + 0.30 * min(100, HHI/3500*100) + 0.25 * min(100, avgVelocity/120*100)
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-card-head">
+              <h3>Anti-Bot Compliance &amp; Local Ownership</h3>
+              <span class="badge badge-neutral">Local SQLite</span>
+            </div>
+            <p>
+              Built as a personal open-source workbench that respects target sites and keeps all scraped evidence on your own disk.
+            </p>
+            <ul class="fact-list">
+              <li>
+                <svg class="fact-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span><strong>No CAPTCHA bypass:</strong> Never solves, clicks through, or defeats anti-bot challenges; blocked domains are logged in <code>diagnostics</code> and skipped cleanly.</span>
+              </li>
+              <li>
+                <svg class="fact-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <ellipse cx="12" cy="5" rx="9" ry="3" />
+                  <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+                  <path d="M3 12a9 3 0 0 0 18 0" />
+                </svg>
+                <span><strong>Zero cloud lock-in:</strong> Raw scrapes, Frankfurter FX caches (<code>data/fx-cache.json</code>), and runs live in <code>data/market.db</code> (configurable via <code>MARKETQUARRY_DB_PATH</code>).</span>
+              </li>
+            </ul>
+            <div class="formula-block">
+              MIT License · Node.js &gt;= 20 · Zero external LLM API keys required
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Run the seeded demo in under a minute</h2>
+          <p class="section-desc">
+            Clone the repository, seed the included multi-region demo run into SQLite, symlink the modular skills for your AI editor, and launch the Next.js workbench locally.
+          </p>
+        </div>
+
+        <div class="quickstart-grid">
+          <div class="terminal-card">
+            <div class="terminal-head">
+              <span>bash · prerequisites: Node.js &gt;= 20, npm</span>
+              <button type="button" class="copy-btn" data-copy-target="install-cmds" aria-label="Copy installation commands">
+                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                </svg>
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre class="terminal-pre" id="install-cmds"><span class="t-cmd">git clone https://github.com/victorbalaban/market-quarry.git</span>
+<span class="t-cmd">cd market-quarry</span>
+
+<span class="t-cmd">npm install</span>
+<span class="t-cmd">npm run db:seed</span>       <span class="t-comment"># Seeds portable-espresso demo into data/market.db</span>
+<span class="t-cmd">npm run setup:agents</span>  <span class="t-comment"># Symlinks .claude/skills &amp; CLAUDE.md</span>
+<span class="t-cmd">npm run dev</span>           <span class="t-comment"># Starts http://localhost:3000</span></pre>
+          </div>
+
+          <div class="prompt-examples">
+            <div class="prompt-item">
+              <div class="prompt-item-head">
+                <span class="prompt-item-title">Full RO + EU + US Physical Product Run</span>
+                <span class="badge badge-neutral">Physical + DTC</span>
+              </div>
+              <code>/marketquarry "portable espresso maker for travel and camping"</code>
+            </div>
+
+            <div class="prompt-item">
+              <div class="prompt-item-head">
+                <span class="prompt-item-title">Romania &amp; Europe Cross-Border Focus</span>
+                <span class="badge badge-neutral">RO + EU</span>
+              </div>
+              <code>/marketquarry "espressor portabil" --regions=RO,EU --include-dtc=true</code>
+            </div>
+
+            <div class="prompt-item">
+              <div class="prompt-item-head">
+                <span class="prompt-item-title">SaaS &amp; Digital Product Benchmarking</span>
+                <span class="badge badge-neutral">Digital SaaS</span>
+              </div>
+              <code>/marketquarry "invoice automation for freelancers" --type=digital_saas</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <img src="assets/logo.svg" alt="" width="20" height="20" />
+        <span><strong>MarketQuarry</strong> · MIT License · Local-First Market Intelligence</span>
+      </div>
+
+      <nav class="footer-links" aria-label="Footer">
+        <a href="https://github.com/victorbalaban/market-quarry" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/victorbalaban/market-quarry/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a>
+        <a href="https://github.com/victorbalaban/market-quarry/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/victorbalaban/market-quarry/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
