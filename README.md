@@ -1,14 +1,24 @@
-# MarketQuarry
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="public/logo.svg" />
+    <img src="public/logo.svg" alt="MarketQuarry Logo" width="112" height="112" />
+  </picture>
 
-**Local-first, zero-API-key Market & Product Intelligence workbench.**  
-Multi-region e-commerce product scraping (RO, EU, US + independent DTC), deterministic FX/VAT analytics, Voice-of-Customer mining, and unit economics—running directly inside your AI coding editor (**Google Antigravity**, **Claude Code**, **Codex**, **Cursor**) using your existing subscription.
+  <h1>MarketQuarry</h1>
 
-[![CI](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml/badge.svg)](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Next.js 15](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![SQLite](https://img.shields.io/badge/SQLite-Local--First-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![Playwright](https://img.shields.io/badge/Playwright-Multi--Region-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
+  <p>
+    <strong>Local-first, zero-API-key Market &amp; Product Intelligence workbench.</strong><br />
+    Multi-region e-commerce product scraping (RO, EU, US + independent DTC), deterministic FX/VAT analytics, Voice-of-Customer mining, and unit economics—running directly inside your AI coding editor (<strong>Google Antigravity</strong>, <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Cursor</strong>) using your existing subscription.
+  </p>
+
+  [![CI](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml/badge.svg)](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+  [![Next.js 15](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org/)
+  [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+  [![SQLite](https://img.shields.io/badge/SQLite-Local--First-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+  [![Playwright](https://img.shields.io/badge/Playwright-Multi--Region-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
+</div>
 
 ---
 

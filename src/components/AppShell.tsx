@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Database } from "lucide-react";
 
@@ -24,13 +25,15 @@ export function AppShell({ children, breadcrumb }: AppShellProps) {
               href="/"
               className="flex shrink-0 items-center gap-2 font-semibold tracking-tight text-zinc-950 hover:text-zinc-700"
             >
-              <span
-                aria-hidden="true"
-                className="inline-flex h-5 w-5 items-center justify-center rounded border border-zinc-300 bg-zinc-950 text-[11px] font-mono text-white"
-              >
-                M
-              </span>
-              <span>MarketQuarry</span>
+              <Image
+                src="/logo.svg"
+                alt=""
+                width={22}
+                height={22}
+                priority
+                className="h-[22px] w-[22px] shrink-0"
+              />
+              <span>Market<span className="text-blue-600">Quarry</span></span>
             </Link>
             {breadcrumb ? (
               <>
