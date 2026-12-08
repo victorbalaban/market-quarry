@@ -4,6 +4,7 @@
 
 - **Website:** https://victorbalaban.github.io/market-quarry/
 - **Repository:** https://github.com/victorbalaban/market-quarry
+- **Author:** Victor Balaban (GitHub: https://github.com/victorbalaban · LinkedIn: https://www.linkedin.com/in/victor-balaban/)
 - **Version:** 0.1.0
 - **License:** MIT
 - **Runtime Prerequisites:** Node.js >= 20, npm, Playwright Chromium

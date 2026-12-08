@@ -7,6 +7,8 @@ MarketQuarry separates deterministic scraping and statistical computation from A
 - **Zero External LLM API Keys:** Qualitative synthesis runs inside the user's AI coding editor session; the Next.js 15 dashboard is a deterministic local viewer and unit-economics sandbox.
 - **Verified vs. Estimated Provenance:** Scraped prices, ratings, review counts, GTIN/EAN codes, ad pixels, and verbatim quotes are tagged `verified`; modeled outputs (saturation, HHI, arbitrage scores, revenue bands, margin defaults) are tagged `estimated` with explicit formulas and source URLs.
 - **Anti-Bot Restraint:** Never solves, clicks through, or bypasses CAPTCHAs or bot challenges; blocked sources are logged in `diagnostics` and skipped cleanly.
+- **Website:** [MarketQuarry](https://victorbalaban.github.io/market-quarry/)
+- **Author:** [Victor Balaban](https://github.com/victorbalaban) ([LinkedIn](https://www.linkedin.com/in/victor-balaban/))
 - **License & Stack:** MIT License · Node.js >= 20 · Next.js 15 · TypeScript · SQLite (`better-sqlite3` + Drizzle ORM) · Playwright · Zod.
 
 ## Website & Discovery

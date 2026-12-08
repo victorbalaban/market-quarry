@@ -1130,6 +1130,18 @@ body {
   color: var(--ink-secondary);
 }
 
+.footer-meta a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.footer-meta a:hover {
+  color: var(--cobalt-dark);
+  text-decoration: underline;
+}
+
 .footer-links {
   display: flex;
   flex-wrap: wrap;
