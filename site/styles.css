@@ -936,15 +936,29 @@ body {
 }
 
 /* Provenance & Compliance Split */
-.split-grid {
+.split-grid,
+.faq-grid {
   display: grid;
   gap: 1.5rem;
 }
 
 @media (min-width: 900px) {
-  .split-grid {
+  .split-grid,
+  .faq-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.faq-grid > * {
+  min-width: 0;
+}
+
+.faq-grid .panel-card h3 {
+  margin-bottom: 0.65rem;
+}
+
+.faq-grid .panel-card p:last-child {
+  margin-bottom: 0;
 }
 
 .panel-card {

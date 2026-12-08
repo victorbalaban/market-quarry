@@ -1,0 +1,18 @@
+{
+  "name": "MarketQuarry — Local-First Market & Product Intelligence",
+  "short_name": "MarketQuarry",
+  "description": "Open-source multi-region e-commerce scraping (RO, EU, US + independent DTC), deterministic ECB FX/VAT analytics, Voice-of-Customer mining, and unit economics inside your AI coding editor.",
+  "start_url": "/market-quarry/",
+  "scope": "/market-quarry/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#fafafa",
+  "icons": [
+    {
+      "src": "assets/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

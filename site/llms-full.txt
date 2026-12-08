@@ -1,0 +1,110 @@
+# MarketQuarry — Full Technical Reference for LLMs & AI Search
+
+> MarketQuarry is an open-source (MIT), local-first, zero-API-key Market & Product Intelligence workbench built with Next.js 15, TypeScript, SQLite, Playwright, and Zod. It runs directly inside AI coding editors (Google Antigravity, Claude Code, Codex, Cursor) using the developer's existing editor subscription.
+
+- **Website:** https://victorbalaban.github.io/market-quarry/
+- **Repository:** https://github.com/victorbalaban/market-quarry
+- **Version:** 0.1.0
+- **License:** MIT
+- **Runtime Prerequisites:** Node.js >= 20, npm, Playwright Chromium
+
+---
+
+## 1. Core Architecture & Design Philosophy
+
+Most market research and scraping tools either require expensive SaaS subscriptions, rely on fragile single-region scripts, or let an LLM hallucinate pricing tables and margins. MarketQuarry strictly separates deterministic data collection and statistical math from AI qualitative synthesis:
+
+1. **Zero External LLM API Keys:** No OpenAI, Anthropic, or Gemini API keys are stored or called by the Next.js application. Qualitative synthesis is performed by the user's active AI coding editor session reading raw scraped JSON files from disk.
+2. **Verified vs. Estimated Provenance Contract:**
+   - **Verified (`dataType: "verified"`):** Scraped listing prices, native currencies, ratings, review counts, GTIN/EAN codes, detected CMS/ad tracking pixels, and verbatim VoC quotes.
+   - **Estimated (`dataType: "estimated"`):** Market saturation scores, HHI brand concentration, cross-region arbitrage opportunity scores, monthly revenue bands, SEO volume estimates, and margin sandbox defaults—always paired with explicit formulas, confidence tiers, and source URLs.
+3. **Single Shared Contract (`src/lib/schema.ts`):** All CLI scripts, Drizzle/SQLite persistence (`src/db/repository.ts`), and Next.js App Router views validate against `MarketRunPayloadSchema` (Zod).
+4. **Local-First Ownership:** All runs, Frankfurter/ECB FX caches (`data/fx-cache.json`), and raw scrapes (`data/runs/<runId>/raw/`) live locally in SQLite (`data/market.db`, configurable via `MARKETQUARRY_DB_PATH`).
+5. **Anti-Bot Compliance:** MarketQuarry never solves, clicks through, or bypasses CAPTCHAs or anti-bot gates. Blocked domains are logged transparently in `diagnostics` and skipped cleanly.
+
+---
+
+## 2. Primary Workflow (`/marketquarry`)
+
+Inside Google Antigravity, Claude Code, Codex, or Cursor:
+
+```text
+/marketquarry "portable espresso maker for travel and camping"
+/marketquarry "espressor portabil" --regions=RO,EU --include-dtc=true
+/marketquarry "ergonomic vertical mouse" --regions=EU,US --type=physical
+/marketquarry "invoice automation for freelancers" --type=digital_saas
+```
+
+### Supported Flags
+- `--regions=RO,EU,US` (default: `RO,EU,US`; supports any subset of `RO`, `EU`, `US`)
+- `--include-dtc=true|false` (default: `true`; discovers SERP page-1 independent DTC storefronts)
+- `--type=physical|digital_saas` (physical commerce/DTC vs. SaaS/digital product benchmarking)
+
+### 6-Stage Pipeline
+1. **Initialize (`scripts/init_run.ts`):** Creates a tracked run record in `data/market.db` and creates `data/runs/<runId>/raw/`. Ensures `npm run dev` is serving on `http://localhost:3000`.
+2. **Commerce & DTC Scrape (`scripts/scrape_commerce.ts`):** Scrapes regional marketplaces and SERP page-1 independent DTC storefronts (`dtc_raw.json`), dismissing GDPR cookie banners, running a 4-tier Schema.org/Shopify/CTA/DOM extractor, and fingerprinting CMS stacks and tracking pixels.
+3. **Social & VoC Scrape (`scripts/scrape_social.ts`):** Collects YouTube video metadata/transcripts, Reddit community threads (including Romanian and European subreddits), and TikTok discovery links into `social_raw.json` with graceful fallbacks when endpoints are rate-limited.
+4. **Deterministic FX, VAT & Stats (`scripts/compute_stats.ts`):** Fetches/caches daily Frankfurter/ECB exchange rates (`data/fx-cache.json`), strips regional VAT, normalizes prices to Gross and Net (Ex-VAT) `EUR`, `RON`, and `USD`, and writes `analytics.json`.
+5. **Grounded Synthesis (`synthesis.json`):** The editor AI session reads `commerce_raw.json`, `dtc_raw.json`, `social_raw.json`, and `analytics.json` to synthesize `painPoints`, `gtm` (ad hooks, SEO clusters, 2x2 positioning matrix, pricing tiers), and `blueprint` (Build vs. Beat P0/P1 spec), verified via `.agents/skills/gtm-marketing-analyst/scripts/check_synthesis.ts`.
+6. **Validate & Commit (`scripts/validate_and_commit.ts`):** Enforces `MarketRunPayloadSchema`, atomically commits to SQLite (`data/market.db`), and outputs `http://localhost:3000/runs/<slug>`.
+
+---
+
+## 3. Supported Regions, Sources & VAT/FX Rules
+
+| Region / Channel | Supported Sources | Tax / FX Normalization & Signals |
+| :--- | :--- | :--- |
+| **Romania (RO)** | `emag.ro`, `compari.ro`, `altex.ro`, `trendyol.ro` | Native `RON` preserved; 21% standard VAT stripped (11% reduced rate for qualifying essentials); COD (`ramburs`) & easybox parcel locker signals, EAN/GTIN matching |
+| **Europe (EU)** | `amazon.de`, `idealo.de`, `etsy.com`, `allegro.pl`, `bol.com`, `ebay.de` | `EUR`, `PLN`, `GBP` normalized via ECB FX; strips DE 19%, FR/GB/AT 20%, NL/ES/BE/CZ 21%, IT 22%, PL 23%, SE 25%, HU 27%; marketplace vs. comparator spread |
+| **United States (US)** | `amazon.com`, `etsy.com`, `walmart.com`, `ebay.com` | Native `USD` (0% VAT baseline) converted via cached Frankfurter/ECB FX; Prime/FBA signals, review velocity |
+| **Independent DTC** | SERP page-1 localized storefronts (`dtc_raw.json`) | Localized country & currency detection, GDPR overlay dismissal, Shopify/WooCommerce/custom CMS detection, Meta/TikTok/Google/Klaviyo pixels, Meta Ad Library links |
+| **Social & VoC** | YouTube, Reddit (incl. RO/EU subs), TikTok | Verbatim buyer quotes, ranked pain points, unmet feature requests, ad hook inspiration |
+
+---
+
+## 4. Deterministic Statistical Formulas (`src/lib/stats.ts`)
+
+- **Currency & VAT Normalization (`src/lib/fx-vat.ts`):**
+  - `netNative = vatIncluded ? rawPrice / (1 + vatRate) : rawPrice`
+  - `netPriceEur = netNative / fxRates[rawCurrency]`
+  - `grossPriceEur = (vatIncluded ? rawPrice : rawPrice * (1 + vatRate)) / fxRates[rawCurrency]`
+- **Price Quartiles & Dispersion:** Exact sorted quantiles (`P25`, `P50` median, `P75`, `IQR = P75 - P25`), `min`, `max`, `mean`, and 6-bin price histogram.
+- **Weighted Rating:** Review-count-weighted average across rated listings.
+- **Brand Concentration (HHI):** `HHI = round(sum(sharePercent_i^2))` where brand shares are weighted by `max(1, reviewCount)` (or uniform if zero reviews), plus `top3BrandSharePercent`.
+- **Market Saturation Score (0–100):**
+  - `reviewBarrier = min(100, (medianReviewCount / 1500) * 100)`
+  - `concentrationNorm = min(100, (hhiConcentration / 3500) * 100)`
+  - `velocityNorm = min(100, (avgReviewVelocityMonthly / 120) * 100)`
+  - `saturationScore = round(0.45 * reviewBarrier + 0.30 * concentrationNorm + 0.25 * velocityNorm)`
+  - Labels: `>= 75` `very_high`, `>= 55` `high`, `>= 30` `moderate`, `< 30` `low`.
+- **Cross-Region Arbitrage & EAN/GTIN Spreads:** Matches identical `EAN`/`GTIN` SKUs and computes regional Net Ex-VAT median spreads (e.g., in the seeded `portable-espresso-maker-travel-camping` demo: 17 listings, 24,253 reviews, 4.47 weighted rating, Net Ex-VAT median €109.06, RO €120.44 vs. EU €96.55 = +24.7% spread, Arbitrage 65/100).
+
+---
+
+## 5. Quick Start & NPM Scripts
+
+```bash
+git clone https://github.com/victorbalaban/market-quarry.git
+cd market-quarry
+
+npm install
+npm run db:seed         # Seeds portable-espresso demo run into data/market.db
+npm run setup:agents    # Symlinks .claude/skills -> .agents/skills and CLAUDE.md -> AGENTS.md
+npm run dev             # Starts local Next.js dashboard on http://localhost:3000
+```
+
+Other scripts:
+- `npm run build` — Production Next.js build
+- `npm run typecheck` — `tsc --noEmit` across app and scripts
+- `npm run lint` — ESLint verification
+
+---
+
+## 6. Local Dashboard Views (`/runs/[slug]`)
+
+1. **Overview & Arbitrage:** Verified KPI strip, global `EUR` / `RON` / `USD` and `Net Ex-VAT` / `Gross` toggles, Price Distribution histogram, Price vs. Rating opportunity scatter plot, Saturation & HHI breakdown, and Cross-Region Arbitrage panel.
+2. **Products & Competitors:** Searchable TanStack Table v9 combining marketplaces and SERP page-1 DTC stores, native + normalized prices, CMS/ad pixel tags, local shipping signals, and RFC-4180 CSV export.
+3. **Voice of Customer & Social:** Ranked buyer pain points, unmet feature gaps, and filterable YouTube/Reddit/TikTok verbatim evidence.
+4. **Marketing & Sales:** Ad hook swipe file, 2x2 competitive positioning matrix, pricing tier gaps, and SEO keyword clusters.
+5. **Build Blueprint & Margin Sandbox:** Grounded *Build vs. Beat* P0/P1 product specification + interactive Unit Economics calculator benchmarked against the scraped market median.
+6. **Provenance Sheet & Live Polling:** Full audit trail with methodology, confidence tiers, formulas, clickable source URLs, and Markdown brief export.

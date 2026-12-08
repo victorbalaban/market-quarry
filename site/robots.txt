@@ -1,0 +1,57 @@
+# Robots policy for MarketQuarry GitHub Pages site
+# Search engines and AI assistants are explicitly welcome to index all public pages and llms.txt references.
+
+User-agent: *
+Allow: /
+
+# Search Engines
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+# AI Search & Model Crawlers
+User-agent: Google-Extended
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-Web
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: DuckAssistBot
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+Sitemap: https://victorbalaban.github.io/market-quarry/sitemap.xml
+# LLM Context Files:
+# https://victorbalaban.github.io/market-quarry/llms.txt
+# https://victorbalaban.github.io/market-quarry/llms-full.txt

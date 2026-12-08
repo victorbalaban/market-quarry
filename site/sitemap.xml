@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+>
+  <url>
+    <loc>https://victorbalaban.github.io/market-quarry/</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://victorbalaban.github.io/market-quarry/assets/social-preview.png</image:loc>
+      <image:title>MarketQuarry — Local-First, Zero-API-Key Market and Product Intelligence</image:title>
+      <image:caption>MarketQuarry multi-region e-commerce scraping, deterministic ECB FX/VAT analytics, and Voice-of-Customer intelligence</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://victorbalaban.github.io/market-quarry/assets/dashboard-overview.png</image:loc>
+      <image:title>MarketQuarry Overview and Cross-Region Arbitrage Dashboard</image:title>
+      <image:caption>Verified KPI strip, regional Net Ex-VAT median bar chart, and cross-region arbitrage panel in MarketQuarry</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://victorbalaban.github.io/market-quarry/assets/products-table.png</image:loc>
+      <image:title>MarketQuarry Products and Independent DTC Fingerprinting Table</image:title>
+      <image:caption>Filterable TanStack Table combining RO/EU/US marketplace listings with SERP page-1 independent DTC stores, CMS stacks, and tracking pixels</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://victorbalaban.github.io/market-quarry/assets/blueprint-sandbox.png</image:loc>
+      <image:title>MarketQuarry Build Blueprint and Unit Economics Margin Sandbox</image:title>
+      <image:caption>Actionable Build vs. Beat P0/P1 product specification alongside a live Unit Economics sandbox</image:caption>
+    </image:image>
+  </url>
+</urlset>

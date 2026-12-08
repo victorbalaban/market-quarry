@@ -141,7 +141,7 @@
 
   function initViewSwitcher() {
     var tabs = document.querySelectorAll("[data-view-tab]");
-    var imgEl = document.getElementById("preview-img");
+    var imgs = document.querySelectorAll("[data-view-img]");
     var urlEl = document.getElementById("preview-url");
     var titleEl = document.getElementById("preview-caption-title");
     var descEl = document.getElementById("preview-caption-text");
@@ -157,10 +157,13 @@
           t.setAttribute("aria-selected", t === tab ? "true" : "false");
         });
 
-        if (imgEl) {
-          imgEl.setAttribute("src", view.src);
-          imgEl.setAttribute("alt", view.alt);
-        }
+        imgs.forEach(function (img) {
+          if (img.getAttribute("data-view-img") === key) {
+            img.removeAttribute("hidden");
+          } else {
+            img.setAttribute("hidden", "");
+          }
+        });
         if (urlEl) urlEl.textContent = view.url;
         if (titleEl) titleEl.textContent = view.title;
         if (descEl) descEl.textContent = view.desc;

@@ -12,6 +12,11 @@
     Multi-region e-commerce product scraping (RO, EU, US + independent DTC), deterministic FX/VAT analytics, Voice-of-Customer mining, and unit economics—running directly inside your AI coding editor (<strong>Google Antigravity</strong>, <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Cursor</strong>) using your existing subscription.
   </p>
 
+  <p>
+    <a href="https://victorbalaban.github.io/market-quarry/"><strong>Website &amp; Interactive Demo</strong></a> ·
+    <a href="https://victorbalaban.github.io/market-quarry/llms.txt"><code>llms.txt</code></a>
+  </p>
+
   [![CI](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml/badge.svg)](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml)
   [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
   [![Next.js 15](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org/)
