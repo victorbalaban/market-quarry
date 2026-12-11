@@ -7,16 +7,16 @@ MarketQuarry separates deterministic scraping and statistical computation from A
 - **Zero External LLM API Keys:** Qualitative synthesis runs inside the user's AI coding editor session; the Next.js 15 dashboard is a deterministic local viewer and unit-economics sandbox.
 - **Verified vs. Estimated Provenance:** Scraped prices, ratings, review counts, GTIN/EAN codes, ad pixels, and verbatim quotes are tagged `verified`; modeled outputs (saturation, HHI, arbitrage scores, revenue bands, margin defaults) are tagged `estimated` with explicit formulas and source URLs.
 - **Anti-Bot Restraint:** Never solves, clicks through, or bypasses CAPTCHAs or bot challenges; blocked sources are logged in `diagnostics` and skipped cleanly.
-- **Website:** [MarketQuarry](https://victorbalaban.github.io/market-quarry/)
+- **Website:** [MarketQuarry](https://victorbalaban.com/market-quarry/)
 - **Author:** [Victor Balaban](https://github.com/victorbalaban) ([LinkedIn](https://www.linkedin.com/in/victor-balaban/))
 - **License & Stack:** MIT License · Node.js >= 20 · Next.js 15 · TypeScript · SQLite (`better-sqlite3` + Drizzle ORM) · Playwright · Zod.
 
 ## Website & Discovery
 
-- [MarketQuarry Home](https://victorbalaban.github.io/market-quarry/): Interactive seeded demo, pipeline overview, RO/EU/US regional VAT matrix, dashboard screenshots, and quick start.
-- [Full LLM Technical Reference (llms-full.txt)](https://victorbalaban.github.io/market-quarry/llms-full.txt): Complete single-file specification covering CLI commands, supported sources, VAT/FX math, deterministic formulas, Zod contracts, and dashboard views.
-- [XML Sitemap](https://victorbalaban.github.io/market-quarry/sitemap.xml): Canonical page and screenshot index for search engines.
-- [Robots Policy](https://victorbalaban.github.io/market-quarry/robots.txt): Crawler directives welcoming search engines and AI bots.
+- [MarketQuarry Home](https://victorbalaban.com/market-quarry/): Interactive seeded demo, pipeline overview, RO/EU/US regional VAT matrix, dashboard screenshots, and quick start.
+- [Full LLM Technical Reference (llms-full.txt)](https://victorbalaban.com/market-quarry/llms-full.txt): Complete single-file specification covering CLI commands, supported sources, VAT/FX math, deterministic formulas, Zod contracts, and dashboard views.
+- [XML Sitemap](https://victorbalaban.com/market-quarry/sitemap.xml): Canonical page and screenshot index for search engines.
+- [Robots Policy](https://victorbalaban.com/market-quarry/robots.txt): Crawler directives welcoming search engines and AI bots.
 
 ## Source Code & Documentation
 

@@ -13,8 +13,8 @@
   </p>
 
   <p>
-    <a href="https://victorbalaban.github.io/market-quarry/"><strong>Website &amp; Interactive Demo</strong></a> ·
-    <a href="https://victorbalaban.github.io/market-quarry/llms.txt"><code>llms.txt</code></a>
+    <a href="https://victorbalaban.com/market-quarry/"><strong>Website &amp; Interactive Demo</strong></a> ·
+    <a href="https://victorbalaban.com/market-quarry/llms.txt"><code>llms.txt</code></a>
   </p>
 
   [![CI](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml/badge.svg)](https://github.com/victorbalaban/market-quarry/actions/workflows/ci.yml)

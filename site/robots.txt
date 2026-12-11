@@ -51,7 +51,7 @@ Allow: /
 User-agent: CCBot
 Allow: /
 
-Sitemap: https://victorbalaban.github.io/market-quarry/sitemap.xml
+Sitemap: https://victorbalaban.com/market-quarry/sitemap.xml
 # LLM Context Files:
-# https://victorbalaban.github.io/market-quarry/llms.txt
-# https://victorbalaban.github.io/market-quarry/llms-full.txt
+# https://victorbalaban.com/market-quarry/llms.txt
+# https://victorbalaban.com/market-quarry/llms-full.txt

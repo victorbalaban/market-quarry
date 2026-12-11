@@ -2,7 +2,7 @@
 
 > MarketQuarry is an open-source (MIT), local-first, zero-API-key Market & Product Intelligence workbench built with Next.js 15, TypeScript, SQLite, Playwright, and Zod. It runs directly inside AI coding editors (Google Antigravity, Claude Code, Codex, Cursor) using the developer's existing editor subscription.
 
-- **Website:** https://victorbalaban.github.io/market-quarry/
+- **Website:** https://victorbalaban.com/market-quarry/
 - **Repository:** https://github.com/victorbalaban/market-quarry
 - **Author:** Victor Balaban (GitHub: https://github.com/victorbalaban · LinkedIn: https://www.linkedin.com/in/victor-balaban/)
 - **Version:** 0.1.0
