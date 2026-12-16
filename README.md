@@ -131,6 +131,10 @@ With optional flags:
 | :---: | :---: |
 | ![MarketQuarry Overview](docs/screenshots/dashboard-overview.png) | ![Products & Competitors Table](docs/screenshots/products-table.png) |
 
+| Voice of Customer & Social | Marketing, Ad Hooks & SEO Clusters |
+| :---: | :---: |
+| ![Voice of Customer & Social](docs/screenshots/voc-social.png) | ![Marketing & Sales](docs/screenshots/marketing-sales.png) |
+
 **Build vs. Beat Blueprint & Localized Unit Economics Sandbox**
 
 ![Build Blueprint & Margin Sandbox](docs/screenshots/blueprint-sandbox.png)
