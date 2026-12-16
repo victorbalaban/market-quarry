@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T16:21:00+02:00",
+  "title": "Design System: MarketQuarry",
+  "extensions": {
+    "colorMeta": {
+      "obsidian-ink": {
+        "role": "primary",
+        "displayName": "Obsidian Ink",
+        "canonical": "#18181b",
+        "tonalRamp": ["#09090b", "#18181b", "#27272a", "#3f3f46", "#52525b", "#71717a", "#a1a1aa", "#e4e4e7"]
+      },
+      "signal-cobalt": {
+        "role": "primary",
+        "displayName": "Signal Cobalt",
+        "canonical": "#2563eb",
+        "tonalRamp": ["#1e3a8a", "#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#dbeafe", "#eff6ff"]
+      },
+      "alabaster-paper": {
+        "role": "neutral",
+        "displayName": "Alabaster Paper",
+        "canonical": "#fafafa",
+        "tonalRamp": ["#18181b", "#3f3f46", "#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7", "#f4f4f5", "#fafafa"]
+      },
+      "verified-emerald-ink": {
+        "role": "tertiary",
+        "displayName": "Verified Emerald",
+        "canonical": "#065f46",
+        "tonalRamp": ["#022c22", "#064e3b", "#065f46", "#047857", "#059669", "#34d399", "#a7f3d0", "#ecfdf5"]
+      },
+      "estimated-amber-ink": {
+        "role": "tertiary",
+        "displayName": "Estimated Amber",
+        "canonical": "#92400e",
+        "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#fbbf24", "#fcd34d", "#fffbeb"]
+      },
+      "critical-crimson": {
+        "role": "tertiary",
+        "displayName": "Critical Crimson",
+        "canonical": "#dc2626",
+        "tonalRamp": ["#450a0a", "#7f1d1d", "#991b1b", "#b91c1c", "#dc2626", "#ef4444", "#fca5a5", "#fef2f2"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Page titles for research runs and index headers." },
+      "headline": { "displayName": "Headline", "purpose": "Major dashboard section headings." },
+      "title": { "displayName": "Title", "purpose": "Card titles and drawer headers." },
+      "body": { "displayName": "Body", "purpose": "Prose synthesis, VoC quotes, and table cells." },
+      "label": { "displayName": "Label", "purpose": "Integrity badges, KPI eyebrows, and table column headers." },
+      "mono": { "displayName": "Mono", "purpose": "Database paths, CLI commands, EANs, and currency codes." }
+    },
+    "shadows": [
+      {
+        "name": "active-tab-pill",
+        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "purpose": "Subtle lift on the sliding TabsIndicator pill inside TabsList."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px rgb(37 99 235 / 0.5)",
+        "purpose": "Signal Cobalt keyboard focus ring on interactive controls."
+      }
+    ],
+    "motion": [
+      {
+        "name": "tab-indicator-slide",
+        "value": "transition-[transform,width,height] 200ms cubic-bezier(0, 0, 0.2, 1)",
+        "purpose": "Smooth horizontal slide for TabsIndicator between dashboard views."
+      },
+      {
+        "name": "button-tactile-press",
+        "value": "transform 150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "1px downward active press feedback on buttons."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "container-max", "value": "1380px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Default high-contrast action button using Obsidian Ink fill.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Run Pipeline</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--radius, 8px); border: 1px solid transparent; background: var(--primary, #18181b); color: var(--primary-foreground, #fafafa); font-family: var(--font-sans); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, transform 150ms ease; outline: none; } .ds-btn-primary:hover { background: rgba(24, 24, 27, 0.8); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { border-color: var(--ring, #2563eb); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action button framed by a crisp 1px hairline border.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\">Export CSV</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--radius, 8px); border: 1px solid var(--border, #e4e4e7); background: var(--background, #fafafa); color: var(--foreground, #09090b); font-family: var(--font-sans); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, transform 150ms ease; outline: none; } .ds-btn-outline:hover { background: var(--muted, #f4f4f5); } .ds-btn-outline:active { transform: translateY(1px); } .ds-btn-outline:focus-visible { border-color: var(--ring, #2563eb); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Compact 32px filter and search input with Signal Cobalt focus halo.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Filter products, brands, or EANs...\" />",
+      "css": ".ds-input { width: 100%; height: 32px; padding: 4px 10px; border-radius: var(--radius, 8px); border: 1px solid var(--input, #e4e4e7); background: transparent; color: var(--foreground, #09090b); font-family: var(--font-sans); font-size: 14px; transition: border-color 150ms ease, box-shadow 150ms ease; outline: none; } .ds-input::placeholder { color: var(--muted-foreground, #52525b); } .ds-input:focus-visible { border-color: var(--ring, #2563eb); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
+    },
+    {
+      "name": "Surface Card",
+      "kind": "card",
+      "refersTo": "card-default",
+      "description": "Flat Pure Surface container framed by a 1px ring at 10% foreground opacity.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-header\"><div class=\"ds-card-title\">Median Net Price (EUR)</div><div class=\"ds-card-desc\">Ex-VAT across RO, EU, and US listings</div></div><div class=\"ds-card-content\"><span class=\"ds-kpi\">€48.90</span></div></div>",
+      "css": ".ds-card { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-radius: 12px; background: var(--card, #ffffff); color: var(--card-foreground, #09090b); box-shadow: 0 0 0 1px rgba(9, 9, 11, 0.1); font-family: var(--font-sans); } .ds-card-header { display: flex; flex-direction: column; gap: 4px; } .ds-card-title { font-size: 16px; font-weight: 500; line-height: 1.375; } .ds-card-desc { font-size: 14px; color: var(--muted-foreground, #52525b); } .ds-kpi { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.025em; }"
+    },
+    {
+      "name": "Animated Segmented Tabs",
+      "kind": "nav",
+      "description": "Cool Stone segmented control track with a Pure Surface active pill.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-active\" role=\"tab\" aria-selected=\"true\">Overview</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Products</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">VoC &amp; Social</button></div>",
+      "css": ".ds-tabs { display: inline-flex; align-items: center; height: 32px; padding: 3px; border-radius: var(--radius, 8px); background: var(--muted, #f4f4f5); gap: 2px; font-family: var(--font-sans); } .ds-tab { display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 2px 10px; border-radius: 6px; border: none; background: transparent; color: rgba(9, 9, 11, 0.6); font-size: 14px; font-weight: 500; cursor: pointer; transition: color 150ms ease, background-color 150ms ease; outline: none; } .ds-tab:hover { color: var(--foreground, #09090b); } .ds-tab-active { background: var(--background, #fafafa); color: var(--foreground, #09090b); box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); } .ds-tab:focus-visible { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5); }"
+    },
+    {
+      "name": "Data Integrity Badges",
+      "kind": "chip",
+      "refersTo": "badge-verified",
+      "description": "Signature audit badges distinguishing Verified scraped facts from Estimated models.",
+      "html": "<div class=\"ds-badge-row\"><button class=\"ds-badge-verified\" type=\"button\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12 2 2 4-4\"/></svg><span>Verified · high</span></button><button class=\"ds-badge-estimated\" type=\"button\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2\"/><path d=\"M6.453 15h11.094\"/><path d=\"M8.5 2h7\"/></svg><span>Estimated · medium</span></button></div>",
+      "css": ".ds-badge-row { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-sans); } .ds-badge-verified { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 8px; border-radius: 4px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; font-size: 10px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; transition: background-color 150ms ease; } .ds-badge-verified:hover { background: rgba(209, 250, 229, 0.8); } .ds-badge-estimated { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 8px; border-radius: 4px; border: 1px dashed #fcd34d; background: rgba(255, 251, 235, 0.7); color: #92400e; font-size: 10px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; transition: background-color 150ms ease; } .ds-badge-estimated:hover { background: rgba(254, 243, 199, 0.7); }"
+    },
+    {
+      "name": "Sticky AppShell Header",
+      "kind": "custom",
+      "description": "Compact 48px translucent top navigation bar with brand mark, breadcrumb, and local DB indicator.",
+      "html": "<header class=\"ds-header\"><div class=\"ds-header-left\"><span class=\"ds-brand\">Market<span class=\"ds-brand-accent\">Quarry</span></span><span class=\"ds-sep\">/</span><span class=\"ds-crumb\">portable-espresso-maker</span></div><div class=\"ds-header-right\"><span class=\"ds-db-pill\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/><path d=\"M3 5V19A9 3 0 0 0 21 19V5\"/><path d=\"M3 12A9 3 0 0 0 21 12\"/></svg>data/market.db</span><a class=\"ds-nav-link\" href=\"#\">All Runs</a></div></header>",
+      "css": ".ds-header { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 24px; border-bottom: 1px solid var(--border, #e4e4e7); background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(4px); font-family: var(--font-sans); } .ds-header-left { display: flex; align-items: center; gap: 12px; font-size: 14px; } .ds-brand { font-weight: 600; letter-spacing: -0.025em; color: var(--foreground, #09090b); } .ds-brand-accent { color: #2563eb; } .ds-sep { color: rgba(82, 82, 91, 0.6); } .ds-crumb { font-size: 12px; font-weight: 500; color: var(--muted-foreground, #52525b); } .ds-header-right { display: flex; align-items: center; gap: 16px; } .ds-db-pill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground, #52525b); } .ds-nav-link { font-size: 12px; font-weight: 500; color: var(--foreground, #09090b); text-decoration: underline; text-decoration-color: var(--muted-foreground, #52525b); text-underline-offset: 4px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Assay Ledger",
+    "overview": "MarketQuarry is a crisp, editorial, and understated analytical workbench designed for solo e-commerce sellers, indie SaaS builders, and marketing analysts. Every surface behaves like a precision assay ledger: calm alabaster paper, razor-thin hairline frames, and tabular numerals keep attention on verified pricing spreads, regional VAT math, and Voice-of-Customer evidence rather than decorative interface chrome.\n\nThe visual philosophy relies on subtle tonal layering, whisper-quiet micro-transitions, and tactile controls built on shadcn/ui (base-nova over @base-ui/react). It explicitly rejects heavy drop shadows, saturated pastel cards, and oversized SaaS marketing chrome so high-density tables, scatter plots, and unit-economics sandboxes remain effortless to scan.",
+    "keyCharacteristics": [
+      "Swiss-precision tabular clarity: tabular-nums alignment and OpenType cv02/cv03/cv04/cv11 glyph refinements across every price, rating, and HHI metric.",
+      "Audit-first integrity cues: Visual separation between Verified scraped evidence (solid emerald) and Estimated models (dashed amber) at every KPI and chart.",
+      "Restrained tonal hierarchy: Pure white cards (#ffffff) lifted over alabaster paper (#fafafa) by subtle 1px hairline rings rather than heavy elevation.",
+      "Whisper-quiet motion: Smooth 200ms ease-out tab indicator slides and subtle 1px active button press feedback."
+    ],
+    "rules": [
+      {
+        "name": "The Provenance Chromatic Rule",
+        "body": "Emerald and dashed amber are reserved exclusively for DataIntegrityBadge (Verified vs. Estimated). Never use emerald or amber for decorative tags or generic status pills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cobalt Focus Rule",
+        "body": "Signal Cobalt (#2563eb) marks keyboard focus rings, primary chart highlights, and the brand mark; avoid competing saturated accents across the same viewport.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Numerals Rule",
+        "body": "Every numeric column, KPI figure, price, rating, and percentage must apply .tabular-nums (font-variant-numeric: tabular-nums) so digits align vertically across rows and currency toggles.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline-Over-Shadow Rule",
+        "body": "Cards and data panels remain flat at rest with a 1px hairline ring (ring-foreground/10). Reserve elevation shadows strictly for active tab pills, floating tooltips, and modal sheets.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use shadcn/ui primitives from src/components/ui/ for every button, card, table, tab, input, badge, and dialog.",
+      "Do apply .tabular-nums to all prices, ratings, counts, percentages, and currency comparisons.",
+      "Do include <TabsIndicator /> inside <TabsList> so view switches animate smoothly.",
+      "Do mark every modeled metric with a dashed amber DataIntegrityBadge (Estimated) and every scraped metric with solid emerald (Verified)."
+    ],
+    "donts": [
+      "Don't add heavy drop shadows (shadow-lg, shadow-xl) to static cards or dashboard panels.",
+      "Don't use saturated pastel card backgrounds or decorative gradients behind charts and KPI strips.",
+      "Don't hardcode zinc-* classes when semantic tokens (bg-card, bg-muted, text-foreground, text-muted-foreground, border-border) exist.",
+      "Don't hand-roll raw <button>, <table>, or <input> elements when a shadcn/ui primitive is available."
+    ]
+  }
+}

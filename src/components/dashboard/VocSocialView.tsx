@@ -1,11 +1,43 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ExternalLink, MessageSquare, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  ExternalLink,
+  Info,
+  MessageSquare,
+  RotateCcw,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { DataIntegrityBadge } from "@/components/DataIntegrityBadge";
 import type { ProvenanceTarget } from "@/components/ProvenanceSheet";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { PainPointItem, SocialSignalItem } from "@/lib/schema";
 
 interface VocSocialViewProps {
@@ -14,21 +46,199 @@ interface VocSocialViewProps {
   onInspectProvenance: (target: ProvenanceTarget) => void;
 }
 
+type SocialSort = "engagement" | "comments" | "recent";
+
 const SEVERITY_STYLE: Record<PainPointItem["severity"], string> = {
-  critical: "border-red-200 bg-red-50 text-red-700",
-  high: "border-zinc-300 bg-zinc-100 text-zinc-900",
-  medium: "border-zinc-200 bg-zinc-50 text-zinc-600",
+  critical: "border-destructive/30 bg-destructive/10 text-destructive font-semibold",
+  high: "border-foreground/30 bg-secondary text-foreground font-semibold",
+  medium: "border-border bg-muted/60 text-muted-foreground font-medium",
 };
+
+const SENTIMENT_LABEL: Record<"negative" | "mixed" | "positive", string> = {
+  negative: "Negative",
+  mixed: "Mixed",
+  positive: "Positive",
+};
+
+function formatShortDate(raw: string): string {
+  if (!raw) return "";
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+interface VocThemeCardProps {
+  item: PainPointItem;
+  isExpanded: boolean;
+  onToggleExpand: () => void;
+  onInspectProvenance: (target: ProvenanceTarget) => void;
+}
+
+function VocThemeCard({
+  item,
+  isExpanded,
+  onToggleExpand,
+  onInspectProvenance,
+}: VocThemeCardProps) {
+  const isPain = item.kind === "pain_point";
+  const visibleQuotes = isExpanded ? item.quotes : item.quotes.slice(0, 2);
+  const hiddenCount = Math.max(0, item.quotes.length - 2);
+
+  return (
+    <Card className="shadow-none">
+      <CardHeader className="pb-2">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60 font-mono text-[11px] font-semibold text-foreground tabular-nums">
+              {item.rank}
+            </span>
+            <CardTitle className="text-sm font-semibold text-foreground">
+              {item.theme}
+            </CardTitle>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className={`gap-1 text-[11px] uppercase ${SEVERITY_STYLE[item.severity]}`}
+            >
+              {item.severity === "critical" ? (
+                <AlertCircle className="h-3 w-3" aria-hidden="true" />
+              ) : null}
+              <span>{item.severity}</span>
+            </Badge>
+            <DataIntegrityBadge
+              dataType={item.provenance.dataType}
+              confidence={item.provenance.confidence}
+              onClick={() =>
+                onInspectProvenance({
+                  title: `${isPain ? "Pain Point" : "Feature Request"} #${item.rank}: ${item.theme}`,
+                  subtitle: `${item.mentionCount} mentions (${item.sharePercent.toFixed(1)}% share)`,
+                  provenance: {
+                    ...item.provenance,
+                    quotes: item.quotes,
+                  },
+                })
+              }
+            />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-center gap-3">
+          <div
+            role="progressbar"
+            aria-label={`${item.theme} signal share`}
+            aria-valuenow={Math.round(item.sharePercent)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
+          >
+            <div
+              className={`h-full transition-[width] duration-300 ${
+                isPain ? "bg-foreground" : "bg-chart-1"
+              }`}
+              style={{ width: `${Math.min(100, item.sharePercent)}%` }}
+            />
+          </div>
+          <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground tabular-nums">
+            <span>
+              {item.sharePercent.toFixed(1)}% · {item.mentionCount}{" "}
+              {isPain ? "mentions" : "requests"}
+            </span>
+            <Tooltip>
+              <TooltipTrigger
+                aria-label="What is signal share?"
+                className="inline-flex text-muted-foreground/80 hover:text-foreground"
+              >
+                <Info className="h-3 w-3" aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent className="text-xs">
+                Percentage of sampled {isPain ? "buyer complaints" : "feature demand mentions"} attributed to this theme
+              </TooltipContent>
+            </Tooltip>
+          </span>
+        </div>
+
+        <p className="text-[13px] leading-relaxed text-foreground/85">
+          {item.summary}
+        </p>
+
+        {visibleQuotes.length > 0 ? (
+          <div className="space-y-2">
+            {visibleQuotes.map((q, idx) => (
+              <blockquote
+                key={`${item.id}-q-${idx}`}
+                className="rounded-md border border-border bg-muted/50 px-3 py-2.5"
+              >
+                <p className="text-[13px] leading-relaxed text-foreground">
+                  &ldquo;{q.quote}&rdquo;
+                </p>
+                <footer className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {q.author} · {q.platform}
+                      {q.publishedAt ? ` · ${formatShortDate(q.publishedAt)}` : ""}
+                    </span>
+                    {q.sentiment ? (
+                      <Badge
+                        variant="outline"
+                        className="h-4 px-1.5 py-0 text-[11px] font-normal text-muted-foreground"
+                      >
+                        {SENTIMENT_LABEL[q.sentiment]}
+                      </Badge>
+                    ) : null}
+                  </span>
+                  <a
+                    href={q.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Source quote by ${q.author} on ${q.platform} (opens in new tab)`}
+                    className="-my-1 inline-flex items-center gap-1 py-1 font-medium text-accent-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    <span>Source</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </footer>
+              </blockquote>
+            ))}
+            {hiddenCount > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-expanded={isExpanded}
+                onClick={onToggleExpand}
+                className="h-8 px-2 text-xs font-medium text-accent-foreground"
+              >
+                {isExpanded
+                  ? "Show fewer quotes"
+                  : `Show ${hiddenCount} more quote${hiddenCount === 1 ? "" : "s"}`}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
 
 export function VocSocialView({
   painPoints,
   socialSignals,
   onInspectProvenance,
 }: VocSocialViewProps) {
+  const [search, setSearch] = useState("");
+  const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [socialPlatform, setSocialPlatform] = useState<string>("all");
-  const [expandedPains, setExpandedPains] = useState<Record<string, boolean>>({});
+  const [socialSort, setSocialSort] = useState<SocialSort>("engagement");
+  const [expandedThemes, setExpandedThemes] = useState<Record<string, boolean>>({});
+  const [copiedHookKey, setCopiedHookKey] = useState<string | null>(null);
 
-  const rankedPains = useMemo(
+  const allPains = useMemo(
     () =>
       painPoints
         .filter((p) => p.kind === "pain_point")
@@ -36,12 +246,44 @@ export function VocSocialView({
     [painPoints]
   );
 
-  const featureRequests = useMemo(
+  const allFeatures = useMemo(
     () =>
       painPoints
         .filter((p) => p.kind === "feature_request")
         .sort((a, b) => a.rank - b.rank),
     [painPoints]
+  );
+
+  const kpiSummary = useMemo(() => {
+    const criticalHighCount = painPoints.filter(
+      (p) => p.severity === "critical" || p.severity === "high"
+    ).length;
+    const totalMentions = painPoints.reduce((acc, p) => acc + p.mentionCount, 0);
+    const totalEngagement = socialSignals.reduce(
+      (acc, s) => acc + s.engagementCount,
+      0
+    );
+    return { criticalHighCount, totalMentions, totalEngagement };
+  }, [painPoints, socialSignals]);
+
+  const matchesVocFilter = (item: PainPointItem) => {
+    if (severityFilter !== "all" && item.severity !== severityFilter) {
+      return false;
+    }
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const haystack = `${item.theme} ${item.summary} ${item.quotes.map((qt) => `${qt.quote} ${qt.author}`).join(" ")}`.toLowerCase();
+    return haystack.includes(q);
+  };
+
+  const rankedPains = useMemo(
+    () => allPains.filter(matchesVocFilter),
+    [allPains, search, severityFilter]
+  );
+
+  const featureRequests = useMemo(
+    () => allFeatures.filter(matchesVocFilter),
+    [allFeatures, search, severityFilter]
   );
 
   const platformCounts = useMemo(() => {
@@ -58,351 +300,546 @@ export function VocSocialView({
   }, [socialSignals]);
 
   const filteredSocial = useMemo(() => {
-    if (socialPlatform === "all") return socialSignals;
-    return socialSignals.filter((s) => s.platform === socialPlatform);
-  }, [socialSignals, socialPlatform]);
+    const q = search.trim().toLowerCase();
+    const list = socialSignals.filter((s) => {
+      if (socialPlatform !== "all" && s.platform !== socialPlatform) return false;
+      if (!q) return true;
+      const haystack = `${s.title} ${s.author} ${s.summary} ${s.keyHooks.join(" ")}`.toLowerCase();
+      return haystack.includes(q);
+    });
+    return [...list].sort((a, b) => {
+      if (socialSort === "comments") return b.commentCount - a.commentCount;
+      if (socialSort === "recent") {
+        return (
+          new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+        );
+      }
+      return b.engagementCount - a.engagementCount;
+    });
+  }, [socialSignals, socialPlatform, socialSort, search]);
+
+  const collapsibleIds = useMemo(
+    () =>
+      [...rankedPains, ...featureRequests]
+        .filter((item) => item.quotes.length > 2)
+        .map((item) => item.id),
+    [rankedPains, featureRequests]
+  );
+
+  const allExpanded =
+    collapsibleIds.length > 0 &&
+    collapsibleIds.every((id) => Boolean(expandedThemes[id]));
+
+  const toggleAllQuotes = () => {
+    if (allExpanded) {
+      setExpandedThemes({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const id of collapsibleIds) next[id] = true;
+      setExpandedThemes(next);
+    }
+  };
+
+  const handleCopyHook = (hook: string, key: string) => {
+    navigator.clipboard?.writeText(hook).catch(() => {});
+    setCopiedHookKey(key);
+    window.setTimeout(() => {
+      setCopiedHookKey((prev) => (prev === key ? null : prev));
+    }, 1500);
+  };
+
+  const hasFilters =
+    search.trim() !== "" || severityFilter !== "all" || socialPlatform !== "all";
 
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Ranked Buyer Pain Points */}
-        <div className="space-y-3 lg:col-span-7">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-950">
-                Ranked Buyer Pain Points
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Ordered by recurring complaint share across reviews and forum threads
-              </p>
+    <div className="space-y-6">
+      {/* Top-Level VoC KPI Summary Strip */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="shadow-none">
+          <CardHeader className="pb-1.5">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Buyer Pain Themes
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">
+              {allPains.length}
             </div>
-            <span className="font-mono text-xs text-zinc-500 tabular-nums">
-              {rankedPains.length} themes
-            </span>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              {kpiSummary.criticalHighCount} critical / high priority
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-none">
+          <CardHeader className="pb-1.5">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Unmet Feature Requests
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">
+              {allFeatures.length}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              Explicit buyer pull signals
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-none">
+          <CardHeader className="pb-1.5">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Quoted Mentions
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">
+              {kpiSummary.totalMentions.toLocaleString()}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              Across reviews &amp; community threads
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-none">
+          <CardHeader className="pb-1.5">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Social Signals
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">
+              {socialSignals.length}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              {kpiSummary.totalEngagement.toLocaleString()} total engagements
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* VoC Search & Filter Bar */}
+      <Card className="py-2.5 shadow-none">
+        <CardContent className="flex flex-wrap items-center justify-between gap-2.5 px-3">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="relative min-w-[220px] flex-1 sm:max-w-[300px]">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && search) {
+                    e.stopPropagation();
+                    setSearch("");
+                  }
+                }}
+                placeholder="Search themes, quotes, or hooks…"
+                aria-label="Search VoC themes, quotes, or social hooks"
+                className="h-9 pr-8 pl-8 text-xs sm:h-8"
+              />
+              {search ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear VoC search"
+                  className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
+
+            <Select
+              value={severityFilter}
+              onValueChange={(value) => setSeverityFilter(value ?? "all")}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Filter themes by severity"
+                className="h-9 min-w-[140px] text-xs sm:h-8"
+              >
+                <SelectValue>
+                  {severityFilter === "all"
+                    ? "Severity: All"
+                    : `Severity: ${severityFilter}`}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All severities</SelectItem>
+                <SelectItem value="critical">Critical</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSearch("");
+                  setSeverityFilter("all");
+                  setSocialPlatform("all");
+                }}
+                className="h-9 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground sm:h-8"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Reset filters</span>
+              </Button>
+            ) : null}
           </div>
 
-          <div className="space-y-3">
-            {rankedPains.length === 0 ? (
-              <div className="rounded-lg border border-zinc-200 bg-white p-6 text-center text-xs text-zinc-500">
-                No buyer pain points recorded for this run.
-              </div>
-            ) : null}
-            {rankedPains.map((pp) => {
-              const isExpanded = Boolean(expandedPains[pp.id]);
-              const visibleQuotes = isExpanded ? pp.quotes : pp.quotes.slice(0, 2);
-              const hiddenCount = pp.quotes.length - 2;
-              return (
-              <Card key={pp.id} className="border-zinc-200 shadow-none">
+          {collapsibleIds.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={toggleAllQuotes}
+              className="h-9 text-xs sm:h-8"
+            >
+              {allExpanded ? "Collapse all quotes" : "Expand all quotes"}
+            </Button>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {/* Section 1: Ranked Buyer Pain Points (Full-Width Stacked) */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight text-foreground">
+              Ranked Buyer Pain Points
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Ordered by recurring complaint share across reviews and forum threads
+            </p>
+          </div>
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            {rankedPains.length} of {allPains.length} themes
+          </span>
+        </div>
+
+        {rankedPains.length === 0 ? (
+          <Card className="shadow-none">
+            <CardContent className="py-6 text-center text-xs text-muted-foreground">
+              {allPains.length === 0
+                ? "No buyer pain points recorded for this run."
+                : "No pain points match your current search or severity filter."}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {rankedPains.map((pp) => (
+              <VocThemeCard
+                key={pp.id}
+                item={pp}
+                isExpanded={Boolean(expandedThemes[pp.id])}
+                onToggleExpand={() =>
+                  setExpandedThemes((prev) => ({
+                    ...prev,
+                    [pp.id]: !prev[pp.id],
+                  }))
+                }
+                onInspectProvenance={onInspectProvenance}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Section 2: Unmet Feature Requests (Full-Width Stacked, Unified Card) */}
+      <section className="space-y-3 border-t border-border pt-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-1.5 text-base font-semibold tracking-tight text-foreground">
+              <Sparkles className="h-4 w-4 text-chart-1" aria-hidden="true" />
+              <span>Unmet Feature Requests</span>
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Explicit buyer pull signals missing in current SKUs
+            </p>
+          </div>
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            {featureRequests.length} of {allFeatures.length} themes
+          </span>
+        </div>
+
+        {featureRequests.length === 0 ? (
+          <Card className="shadow-none">
+            <CardContent className="py-6 text-center text-xs text-muted-foreground">
+              {allFeatures.length === 0
+                ? "No unmet feature requests recorded for this run."
+                : "No feature requests match your current search or severity filter."}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {featureRequests.map((fr) => (
+              <VocThemeCard
+                key={fr.id}
+                item={fr}
+                isExpanded={Boolean(expandedThemes[fr.id])}
+                onToggleExpand={() =>
+                  setExpandedThemes((prev) => ({
+                    ...prev,
+                    [fr.id]: !prev[fr.id],
+                  }))
+                }
+                onInspectProvenance={onInspectProvenance}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Section 3: Social & Video Evidence Breakdown */}
+      <section className="space-y-3 border-t border-border pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight text-foreground">
+              YouTube, Reddit &amp; TikTok Breakdown
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Scraped threads, review videos, and high-engagement hook transcripts
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              multiple={false}
+              aria-label="Filter social signals by platform"
+              value={[socialPlatform]}
+              onValueChange={(next) => {
+                const picked = next[0];
+                if (picked) setSocialPlatform(picked);
+              }}
+            >
+              {(["all", "youtube", "reddit", "tiktok"] as const).map((plat) => {
+                const count = platformCounts[plat] ?? 0;
+                return (
+                  <ToggleGroupItem
+                    key={plat}
+                    value={plat}
+                    size="xs"
+                    disabled={plat !== "all" && count === 0}
+                    className="min-h-[36px] px-2.5 text-xs capitalize text-muted-foreground hover:bg-background/60 hover:text-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:shadow-xs sm:min-h-[28px]"
+                  >
+                    <span>{plat}</span>
+                    <span className="ml-0.5 font-mono text-[11px] opacity-75 tabular-nums">
+                      ({count})
+                    </span>
+                  </ToggleGroupItem>
+                );
+              })}
+            </ToggleGroup>
+
+            <Select
+              value={socialSort}
+              onValueChange={(value) => setSocialSort((value as SocialSort) ?? "engagement")}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Sort social signals"
+                className="h-9 min-w-[140px] text-xs sm:h-8"
+              >
+                <SelectValue>
+                  {socialSort === "engagement"
+                    ? "Sort: Engagement"
+                    : socialSort === "comments"
+                      ? "Sort: Comments"
+                      : "Sort: Recent"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="engagement">Engagement</SelectItem>
+                <SelectItem value="comments">Comments</SelectItem>
+                <SelectItem value="recent">Recent</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {filteredSocial.length === 0 ? (
+          <Card className="py-8 text-center text-xs text-muted-foreground shadow-none">
+            <CardContent>
+              <p>
+                No {socialPlatform === "all" ? "" : `${socialPlatform} `}social signals
+                match the current filters.
+              </p>
+              {socialPlatform !== "all" || search.trim() !== "" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setSocialPlatform("all");
+                    setSearch("");
+                  }}
+                  className="mt-3 text-xs"
+                >
+                  Show all social signals
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {filteredSocial.map((sig) => (
+              <Card key={sig.id} className="flex flex-col shadow-none">
                 <CardHeader className="pb-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded border border-zinc-200 bg-zinc-50 font-mono text-[11px] font-semibold text-zinc-800 tabular-nums">
-                        {pp.rank}
-                      </span>
-                      <CardTitle className="text-sm font-semibold text-zinc-950">
-                        {pp.theme}
-                      </CardTitle>
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge
+                      variant="outline"
+                      className="bg-muted/60 font-mono text-[11px] uppercase text-foreground"
+                    >
+                      {sig.platform}
+                    </Badge>
                     <div className="flex items-center gap-1.5">
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] font-medium uppercase ${SEVERITY_STYLE[pp.severity]}`}
-                      >
-                        {pp.severity}
-                      </Badge>
+                      {sig.quotes.length > 0 ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() =>
+                            onInspectProvenance({
+                              title: sig.title,
+                              subtitle: `${sig.platform} · ${sig.author}`,
+                              provenance: {
+                                ...sig.provenance,
+                                quotes: sig.quotes,
+                              },
+                            })
+                          }
+                          className="h-6 px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums"
+                        >
+                          {sig.quotes.length} quote{sig.quotes.length === 1 ? "" : "s"}
+                        </Button>
+                      ) : null}
                       <DataIntegrityBadge
-                        dataType={pp.provenance.dataType}
-                        confidence={pp.provenance.confidence}
+                        dataType={sig.provenance.dataType}
+                        confidence={sig.provenance.confidence}
                         onClick={() =>
                           onInspectProvenance({
-                            title: `Pain Point #${pp.rank}: ${pp.theme}`,
-                            subtitle: `${pp.mentionCount} mentions (${pp.sharePercent}% share)`,
+                            title: sig.title,
+                            subtitle: `${sig.platform} · ${sig.author}`,
                             provenance: {
-                              ...pp.provenance,
-                              quotes: pp.quotes,
+                              ...sig.provenance,
+                              quotes: sig.quotes,
                             },
                           })
                         }
                       />
                     </div>
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100">
-                      <div
-                        className="h-full bg-zinc-900"
-                        style={{ width: `${Math.min(100, pp.sharePercent)}%` }}
-                      />
-                    </div>
-                    <span className="font-mono text-xs text-zinc-600 tabular-nums">
-                      {pp.sharePercent.toFixed(1)}% · {pp.mentionCount} mentions
+                  <CardTitle className="mt-1.5 min-w-0 break-words text-sm font-semibold leading-snug text-foreground">
+                    {sig.title}
+                  </CardTitle>
+                  <CardDescription className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                    <span className="min-w-0 truncate">{sig.author}</span>
+                    <span className="shrink-0">
+                      {sig.engagementCount.toLocaleString()} engagements ·{" "}
+                      {sig.commentCount.toLocaleString()} comments
                     </span>
-                  </div>
-
-                  <p className="text-xs leading-relaxed text-zinc-700">
-                    {pp.summary}
-                  </p>
-
-                  <div className="space-y-2">
-                    {visibleQuotes.map((q, idx) => (
-                      <blockquote
-                        key={`${pp.id}-q-${idx}`}
-                        className="rounded-md border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-xs"
-                      >
-                        <p className="text-zinc-800">&ldquo;{q.quote}&rdquo;</p>
-                        <footer className="mt-1.5 flex items-center justify-between text-[11px] text-zinc-500">
-                          <span>
-                            {q.author} · {q.platform}
-                            {q.publishedAt ? ` · ${q.publishedAt}` : ""}
-                          </span>
-                          <a
-                            href={q.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-blue-600 hover:underline"
-                          >
-                            <span>Source</span>
-                            <ExternalLink className="h-2.5 w-2.5" />
-                          </a>
-                        </footer>
-                      </blockquote>
-                    ))}
-                    {hiddenCount > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedPains((prev) => ({
-                            ...prev,
-                            [pp.id]: !isExpanded,
-                          }))
-                        }
-                        className="text-[11px] font-medium text-blue-600 hover:underline"
-                      >
-                        {isExpanded
-                          ? "Show fewer quotes"
-                          : `Show ${hiddenCount} more quote${hiddenCount === 1 ? "" : "s"}`}
-                      </button>
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-1 flex-col justify-between space-y-3">
+                  <div className="space-y-2.5">
+                    <p className="text-[13px] leading-relaxed text-foreground/85">
+                      {sig.summary}
+                    </p>
+                    {sig.keyHooks.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                          <span>Observed Hooks</span>
+                          <Tooltip>
+                            <TooltipTrigger
+                              aria-label="What are Observed Hooks?"
+                              className="inline-flex text-muted-foreground/80 hover:text-foreground"
+                            >
+                              <Info className="h-3 w-3" aria-hidden="true" />
+                            </TooltipTrigger>
+                            <TooltipContent className="text-xs">
+                              High-retention opening angles extracted from this video or thread
+                            </TooltipContent>
+                          </Tooltip>
+                        </div>
+                        <ul className="space-y-1.5">
+                          {sig.keyHooks.map((hook, i) => {
+                            const hookKey = `${sig.id}-hook-${i}`;
+                            const isCopied = copiedHookKey === hookKey;
+                            return (
+                              <li
+                                key={hookKey}
+                                className="flex items-start justify-between gap-2 rounded-md border border-border/60 bg-muted/40 px-2.5 py-1.5 text-[13px] text-foreground/90"
+                              >
+                                <span className="flex min-w-0 items-start gap-1.5">
+                                  <MessageSquare
+                                    className="mt-1 h-3 w-3 shrink-0 text-chart-1"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="min-w-0 break-words">{hook}</span>
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  onClick={() => handleCopyHook(hook, hookKey)}
+                                  aria-label={isCopied ? "Hook copied" : "Copy hook"}
+                                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                                >
+                                  {isCopied ? (
+                                    <Check
+                                      className="h-3 w-3 text-emerald-700"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <Copy className="h-3 w-3" aria-hidden="true" />
+                                  )}
+                                </Button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
                     ) : null}
                   </div>
-                </CardContent>
-              </Card>
-              );
-            })}
-          </div>
-        </div>
 
-        {/* Unmet Feature Requests */}
-        <div className="space-y-3 lg:col-span-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-950">
-                Unmet Feature Requests
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Explicit buyer pull signals missing in current SKUs
-              </p>
-            </div>
-            <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-          </div>
-
-          <div className="space-y-3">
-            {featureRequests.length === 0 ? (
-              <div className="rounded-lg border border-zinc-200 bg-white p-6 text-center text-xs text-zinc-500">
-                No unmet feature requests recorded for this run.
-              </div>
-            ) : null}
-            {featureRequests.map((fr) => (
-              <Card key={fr.id} className="border-zinc-200 shadow-none">
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <CardTitle className="text-sm font-semibold text-zinc-950">
-                      #{fr.rank} {fr.theme}
-                    </CardTitle>
-                    <DataIntegrityBadge
-                      dataType={fr.provenance.dataType}
-                      confidence={fr.provenance.confidence}
-                      onClick={() =>
-                        onInspectProvenance({
-                          title: `Feature Request: ${fr.theme}`,
-                          subtitle: `${fr.mentionCount} demand signals`,
-                          provenance: {
-                            ...fr.provenance,
-                            quotes: fr.quotes,
-                          },
-                        })
-                      }
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-2.5">
-                  <div className="flex items-center justify-between font-mono text-[11px] text-zinc-500 tabular-nums">
-                    <span>Signal share: {fr.sharePercent.toFixed(1)}%</span>
-                    <span>{fr.mentionCount} requests</span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-zinc-700">
-                    {fr.summary}
-                  </p>
-                  {fr.quotes.map((q, idx) => (
-                    <blockquote
-                      key={`${fr.id}-q-${idx}`}
-                      className="rounded-md border border-blue-100 bg-blue-50/40 px-3 py-2 text-xs"
-                    >
-                      <p className="text-zinc-800">&ldquo;{q.quote}&rdquo;</p>
-                      <footer className="mt-1 flex items-center justify-between text-[11px] text-zinc-500">
-                        <span>
-                          {q.author} · {q.platform}
-                        </span>
+                  <div className="flex items-center justify-between border-t border-border pt-2.5 text-[11px] text-muted-foreground">
+                    <span className="font-mono tabular-nums">
+                      {formatShortDate(sig.publishedAt)}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      nativeButton={false}
+                      render={
                         <a
-                          href={q.url}
+                          href={sig.url}
                           target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-blue-600 hover:underline"
-                        >
-                          <span>Source</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                      </footer>
-                    </blockquote>
-                  ))}
+                          rel="noopener noreferrer"
+                        />
+                      }
+                      aria-label={`Open ${sig.platform} thread: ${sig.title} (opens in new tab)`}
+                      className="h-8 gap-1 px-2.5 text-xs font-medium text-accent-foreground"
+                    >
+                      <span>Open Thread</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             ))}
           </div>
-        </div>
-      </div>
-
-      {/* Social & Video Evidence Breakdown */}
-      <div className="space-y-3 border-t border-zinc-200 pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-950">
-              YouTube, Reddit &amp; TikTok Breakdown
-            </h2>
-            <p className="text-xs text-zinc-500">
-              Scraped threads, review videos, and high-engagement hook transcripts
-            </p>
-          </div>
-          <div
-            role="group"
-            aria-label="Filter social signals by platform"
-            className="flex flex-wrap items-center gap-1 rounded-md border border-zinc-200 bg-white p-0.5 text-xs"
-          >
-            {["all", "youtube", "reddit", "tiktok"].map((plat) => (
-              <button
-                key={plat}
-                type="button"
-                aria-pressed={socialPlatform === plat}
-                onClick={() => setSocialPlatform(plat)}
-                className={`min-h-[34px] rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors sm:min-h-[28px] ${
-                  socialPlatform === plat
-                    ? "bg-zinc-900 text-white"
-                    : "text-zinc-600 hover:text-zinc-950"
-                }`}
-              >
-                {plat}{" "}
-                <span className="ml-0.5 font-mono text-[10px] opacity-75 tabular-nums">
-                  ({platformCounts[plat] ?? 0})
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {filteredSocial.length === 0 ? (
-          <div className="rounded-lg border border-zinc-200 bg-white p-8 text-center text-xs text-zinc-600">
-            <p>No {socialPlatform === "all" ? "" : `${socialPlatform} `}social signals found for this run.</p>
-            {socialPlatform !== "all" ? (
-              <button
-                type="button"
-                onClick={() => setSocialPlatform("all")}
-                className="mt-3 inline-flex h-8 items-center rounded-md bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-800"
-              >
-                Show all platforms
-              </button>
-            ) : null}
-          </div>
-        ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {filteredSocial.map((sig) => (
-            <Card key={sig.id} className="flex flex-col border-zinc-200 shadow-none">
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge
-                    variant="outline"
-                    className="border-zinc-200 bg-zinc-50 font-mono text-[10px] uppercase text-zinc-700"
-                  >
-                    {sig.platform}
-                  </Badge>
-                  <DataIntegrityBadge
-                    dataType={sig.provenance.dataType}
-                    confidence={sig.provenance.confidence}
-                    onClick={() =>
-                      onInspectProvenance({
-                        title: sig.title,
-                        subtitle: `${sig.platform} · ${sig.author}`,
-                        provenance: {
-                          ...sig.provenance,
-                          quotes: sig.quotes,
-                        },
-                      })
-                    }
-                  />
-                </div>
-                <CardTitle className="mt-1.5 text-sm font-semibold leading-snug text-zinc-950">
-                  {sig.title}
-                </CardTitle>
-                <div className="flex items-center justify-between text-[11px] text-zinc-500 tabular-nums">
-                  <span>{sig.author}</span>
-                  <span>
-                    {sig.engagementCount.toLocaleString()} eng ·{" "}
-                    {sig.commentCount.toLocaleString()} cmts
-                  </span>
-                </div>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col justify-between space-y-3">
-                <div className="space-y-2.5">
-                  <p className="text-xs leading-relaxed text-zinc-700">
-                    {sig.summary}
-                  </p>
-                  {sig.keyHooks.length > 0 ? (
-                    <div className="space-y-1">
-                      <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                        Observed Hooks
-                      </div>
-                      <ul className="space-y-1">
-                        {sig.keyHooks.map((hook, i) => (
-                          <li
-                            key={i}
-                            className="flex items-start gap-1.5 text-xs text-zinc-700"
-                          >
-                            <MessageSquare className="mt-0.5 h-3 w-3 shrink-0 text-blue-600" />
-                            <span>{hook}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="flex items-center justify-between border-t border-zinc-100 pt-2 text-[11px] text-zinc-500">
-                  <span className="font-mono">{sig.publishedAt}</span>
-                  <a
-                    href={sig.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline"
-                  >
-                    <span>Open Thread</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

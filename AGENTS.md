@@ -32,3 +32,57 @@ When the user types `/marketquarry <query> [--regions=RO,EU,US] [--include-dtc=t
 - **Verified vs. Estimated:** Always distinguish scraped facts (`dataType: "verified"`) from modeled outputs (`dataType: "estimated"`), attaching explicit formulas, confidence levels, and source URLs in `provenance`.
 - **No Anti-Bot / CAPTCHA Bypass:** Never solve, click through, or bypass CAPTCHAs or bot challenges. Log blocked sources in `diagnostics` and proceed with accessible sources or search-snippet fallbacks.
 - **No Unchecked Edits to Shared Contracts:** `src/lib/schema.ts` is the single source of truth shared between the Next.js UI, SQLite repository (`src/db/repository.ts`), and CLI scripts.
+
+## UI Component Standards (`shadcn/ui`)
+
+All frontend UI in `src/components/` and `src/app/` **MUST** use standardized `shadcn/ui` primitives from `src/components/ui/` (`style: "base-nova"` backed by `@base-ui/react` and configured in `components.json`). **Never** hand-roll custom HTML controls when a `shadcn/ui` primitive exists or can be added.
+
+| UI Pattern | Required `shadcn/ui` Primitive | Avoid |
+| --- | --- | --- |
+| Buttons & link-buttons | `Button` (`render={<Link ... />} nativeButton={false}` for Next.js links) | Raw `<button>` or styled `<Link>` |
+| Segmented filters / tabs | `Tabs`, `TabsList`, `TabsTrigger`, `TabsIndicator` (animated) | Custom `role="group"` + `<button>` |
+| Data tables | `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell` | Raw `<table>`, `<thead>`, `<tr>`, `<td>` |
+| Panels & empty states | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent` | Ad-hoc `rounded-lg border bg-white` divs |
+| Confirmations / dialogs | `AlertDialog` / `Dialog` / `Sheet` | Custom `fixed inset-0` overlay divs |
+| Inputs, selects, sliders | `Input`, `Select`, `Slider`, `Label` | Raw `<input>`, `<select>` |
+| Tags, status, tooltips | `Badge`, `Tooltip`, `Separator` | Custom pill `<span>` tags |
+
+- **Missing primitives:** Install via `npx shadcn@latest add <component>` rather than building a one-off custom component.
+- **Styling tokens:** Prefer semantic theme tokens (`bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `border-border`) defined in `src/app/globals.css` over hardcoded `zinc-*` utilities.
+- **Animated tabs:** Include `<TabsIndicator />` inside `<TabsList>` for smooth sliding selection transitions.
+
+## UI Component Standards (`shadcn/ui`)
+
+All frontend UI in `src/components/` and `src/app/` **MUST** use standardized `shadcn/ui` primitives from `src/components/ui/` (`style: "base-nova"` backed by `@base-ui/react` and configured in `components.json`). **Never** hand-roll custom HTML controls when a `shadcn/ui` primitive exists or can be added.
+
+| UI Pattern | Required `shadcn/ui` Primitive | Avoid |
+| --- | --- | --- |
+| Buttons & link-buttons | `Button` (`render={<Link ... />} nativeButton={false}` for Next.js links) | Raw `<button>` or styled `<Link>` |
+| Segmented filters / tabs | `Tabs`, `TabsList`, `TabsTrigger`, `TabsIndicator` (animated) | Custom `role="group"` + `<button>` |
+| Data tables | `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell` | Raw `<table>`, `<thead>`, `<tr>`, `<td>` |
+| Panels & empty states | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent` | Ad-hoc `rounded-lg border bg-white` divs |
+| Confirmations / dialogs | `AlertDialog` / `Dialog` / `Sheet` | Custom `fixed inset-0` overlay divs |
+| Inputs, selects, sliders | `Input`, `Select`, `Slider`, `Label` | Raw `<input>`, `<select>` |
+| Tags, status, tooltips | `Badge`, `Tooltip`, `Separator` | Custom pill `<span>` tags |
+
+- **Missing primitives:** Install via `npx shadcn@latest add <component>` rather than building a one-off custom component.
+- **Styling tokens:** Prefer semantic theme tokens (`bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `border-border`) defined in `src/app/globals.css` over hardcoded `zinc-*` utilities.
+- **Animated tabs:** Include `<TabsIndicator />` inside `<TabsList>` for smooth sliding selection transitions.
+
+## UI Component Standards (`shadcn/ui`)
+
+All frontend UI in `src/components/` and `src/app/` **MUST** use standardized `shadcn/ui` primitives from `src/components/ui/` (`style: "base-nova"` backed by `@base-ui/react` and configured in `components.json`). **Never** hand-roll custom HTML controls when a `shadcn/ui` primitive exists or can be added.
+
+| UI Pattern | Required `shadcn/ui` Primitive | Avoid |
+| --- | --- | --- |
+| Buttons & link-buttons | `Button` (`render={<Link ... />} nativeButton={false}` for Next.js links) | Raw `<button>` or styled `<Link>` |
+| Segmented filters / tabs | `Tabs`, `TabsList`, `TabsTrigger`, `TabsIndicator` (animated) | Custom `role="group"` + `<button>` |
+| Data tables | `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell` | Raw `<table>`, `<thead>`, `<tr>`, `<td>` |
+| Panels & empty states | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent` | Ad-hoc `rounded-lg border bg-white` divs |
+| Confirmations / dialogs | `AlertDialog` / `Dialog` / `Sheet` | Custom `fixed inset-0` overlay divs |
+| Inputs, selects, sliders | `Input`, `Select`, `Slider`, `Label` | Raw `<input>`, `<select>` |
+| Tags, status, tooltips | `Badge`, `Tooltip`, `Separator` | Custom pill `<span>` tags |
+
+- **Missing primitives:** Install via `npx shadcn@latest add <component>` rather than building a one-off custom component.
+- **Styling tokens:** Prefer semantic theme tokens (`bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `border-border`) defined in `src/app/globals.css` over hardcoded `zinc-*` utilities.
+- **Animated tabs:** Include `<TabsIndicator />` inside `<TabsList>` for smooth sliding selection transitions.

@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/AppShell";
-import { RunsIndexClient } from "@/components/RunsIndexClient";
+import { DashboardHomeClient } from "@/components/DashboardHomeClient";
 import { listRunSummaries } from "@/db/repository";
 import { ensureDemoSeeded } from "@/db/seed";
 
@@ -11,7 +11,7 @@ export default function HomePage() {
 
   return (
     <AppShell>
-      <RunsIndexClient runs={runs} />
+      <DashboardHomeClient runs={runs} />
     </AppShell>
   );
 }

@@ -1,4 +1,7 @@
 import { FlaskConical, ShieldCheck } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { Confidence, DataType } from "@/lib/schema";
 
 interface DataIntegrityBadgeProps {
@@ -21,17 +24,22 @@ export function DataIntegrityBadge({
     : "border-dashed border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70";
 
   const icon = isVerified ? (
-    <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-700" />
+    <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-700" aria-hidden="true" />
   ) : (
-    <FlaskConical className="h-3 w-3 shrink-0 text-amber-700" />
+    <FlaskConical className="h-3 w-3 shrink-0 text-amber-700" aria-hidden="true" />
   );
 
   if (onClick) {
     return (
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="xs"
         onClick={onClick}
-        className={`inline-flex min-h-[26px] items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${baseClass}`}
+        className={cn(
+          "min-h-[26px] rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider",
+          baseClass
+        )}
         title="Inspect provenance, sources, and formula"
       >
         {icon}
@@ -39,19 +47,23 @@ export function DataIntegrityBadge({
           {label}
           {confText}
         </span>
-      </button>
+      </Button>
     );
   }
 
   return (
-    <span
-      className={`inline-flex min-h-[24px] items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${baseClass}`}
+    <Badge
+      variant="outline"
+      className={cn(
+        "min-h-[24px] rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider",
+        baseClass
+      )}
     >
       {icon}
       <span>
         {label}
         {confText}
       </span>
-    </span>
+    </Badge>
   );
 }

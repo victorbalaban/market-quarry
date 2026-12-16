@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createColumnHelper,
   createSortedRowModel,
@@ -11,10 +11,22 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink, RotateCcw, Search } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { DataIntegrityBadge } from "@/components/DataIntegrityBadge";
 import type { ProvenanceTarget } from "@/components/ProvenanceSheet";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -23,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import {
   Table,
   TableBody,
@@ -31,6 +44,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   formatCurrencyAmount,
   getProductDisplayPrice,
@@ -46,13 +64,16 @@ interface ProductsTableViewProps {
   fxRatesEur?: Record<string, number>;
   hasActiveGlobalFilters?: boolean;
   onResetGlobalFilters?: () => void;
+  drilldownQuery?: { value: string; nonce: number } | null;
   onInspectProvenance: (target: ProvenanceTarget) => void;
 }
 
+const PAGE_SIZE = 50;
+
 function SortIcon({ sorted }: { sorted: false | "asc" | "desc" }) {
-  if (sorted === "asc") return <ArrowUp className="h-3 w-3 text-blue-600" />;
-  if (sorted === "desc") return <ArrowDown className="h-3 w-3 text-blue-600" />;
-  return <ArrowUpDown className="h-3 w-3 text-zinc-400" />;
+  if (sorted === "asc") return <ArrowUp className="h-3 w-3 text-chart-1" aria-hidden="true" />;
+  if (sorted === "desc") return <ArrowDown className="h-3 w-3 text-chart-1" aria-hidden="true" />;
+  return <ArrowUpDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />;
 }
 
 const features = tableFeatures({
@@ -76,6 +97,7 @@ export function ProductsTableView({
   fxRatesEur,
   hasActiveGlobalFilters = false,
   onResetGlobalFilters,
+  drilldownQuery,
   onInspectProvenance,
 }: ProductsTableViewProps) {
   const [search, setSearch] = useState("");
@@ -84,9 +106,39 @@ export function ProductsTableView({
   const [minRatingFilter, setMinRatingFilter] = useState<string>("all");
   const [minPrice, setMinPrice] = useState<string>("");
   const [maxPrice, setMaxPrice] = useState<string>("");
+  const [pageIndex, setPageIndex] = useState(0);
   const [sorting, setSorting] = useState<SortingState>([
     { id: "reviewCount", desc: true },
   ]);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (drilldownQuery) {
+      setSearch(drilldownQuery.value);
+      setPageIndex(0);
+    }
+  }, [drilldownQuery]);
+
+  // '/' shortcut focuses search input when no other input is focused
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const platforms = useMemo(
     () => Array.from(new Set(products.map((p) => p.platform))).sort(),
@@ -105,10 +157,17 @@ export function ProductsTableView({
     [products]
   );
 
+  const minP = minPrice !== "" ? Number(minPrice) : null;
+  const maxP = maxPrice !== "" ? Number(maxPrice) : null;
+  const isRangeInvalid =
+    minP !== null &&
+    maxP !== null &&
+    !Number.isNaN(minP) &&
+    !Number.isNaN(maxP) &&
+    minP > maxP;
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const minP = minPrice !== "" ? Number(minPrice) : null;
-    const maxP = maxPrice !== "" ? Number(maxPrice) : null;
     const minR = minRatingFilter !== "all" ? Number(minRatingFilter) : null;
 
     return products.filter((p) => {
@@ -132,26 +191,34 @@ export function ProductsTableView({
     platformFilter,
     cmsFilter,
     minRatingFilter,
-    minPrice,
-    maxPrice,
+    minP,
+    maxP,
     displayCurrency,
     taxMode,
     fxRatesEur,
   ]);
+
+  // Reset to page 0 when filters change
+  useEffect(() => {
+    setPageIndex(0);
+  }, [search, platformFilter, cmsFilter, minRatingFilter, minPrice, maxPrice, products.length]);
 
   const columns = useMemo(
     () =>
       columnHelper.columns([
         columnHelper.accessor("title", {
           header: ({ column }) => (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
+              aria-label="Sort by Product & Specs"
               onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-              className="inline-flex items-center gap-1 hover:text-zinc-950"
+              className="-ml-1.5 h-auto px-1.5 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
             >
               <span>Product &amp; Specs</span>
               <SortIcon sorted={column.getIsSorted()} />
-            </button>
+            </Button>
           ),
           cell: ({ row }) => {
             const item = row.original;
@@ -171,8 +238,10 @@ export function ProductsTableView({
             ].filter(Boolean);
             return (
               <div className="max-w-[310px] space-y-1">
-                <button
+                <Button
                   type="button"
+                  variant="link"
+                  size="xs"
                   onClick={() =>
                     onInspectProvenance({
                       title: item.title,
@@ -183,12 +252,11 @@ export function ProductsTableView({
                       provenance: item.provenance,
                     })
                   }
-                  className="block w-full truncate text-left font-medium text-zinc-950 transition-colors hover:text-blue-700 focus-visible:outline-none focus-visible:underline"
-                  title={`${item.title} — click to inspect provenance`}
+                  className="line-clamp-2 h-auto w-full justify-start whitespace-normal p-0 text-left text-sm font-medium text-foreground hover:text-accent-foreground"
                 >
                   {item.title}
-                </button>
-                <div className="truncate text-[11px] text-zinc-600">
+                </Button>
+                <div className="truncate text-[11px] text-muted-foreground">
                   {metaParts.join(" · ")}
                 </div>
               </div>
@@ -196,7 +264,19 @@ export function ProductsTableView({
           },
         }),
         columnHelper.accessor("regionCode", {
-          header: "Region / Channel",
+          header: ({ column }) => (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label="Sort by Region & Channel"
+              onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+              className="-ml-1.5 h-auto px-1.5 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
+            >
+              <span>Region / Channel</span>
+              <SortIcon sorted={column.getIsSorted()} />
+            </Button>
+          ),
           cell: ({ row }) => {
             const item = row.original;
             const isDtc = item.channelType === "independent_dtc";
@@ -205,22 +285,22 @@ export function ProductsTableView({
                 <div className="flex items-center gap-1">
                   <Badge
                     variant="outline"
-                    className="border-zinc-200 bg-zinc-50 px-1.5 py-0 font-mono text-[10px] font-medium text-zinc-800"
+                    className="bg-muted/50 px-1.5 py-0 font-mono text-[11px] font-medium text-foreground"
                   >
                     {item.regionCode} · {item.countryCode}
                   </Badge>
                   <Badge
                     variant="outline"
-                    className={`px-1.5 py-0 text-[10px] font-medium ${
+                    className={`px-1.5 py-0 text-[11px] font-medium ${
                       isDtc
-                        ? "border-blue-200 bg-blue-50 text-blue-700"
-                        : "border-zinc-200 bg-white text-zinc-600"
+                        ? "border-accent-foreground/20 bg-accent/60 text-accent-foreground"
+                        : "bg-card text-muted-foreground"
                     }`}
                   >
                     {CHANNEL_LABEL[item.channelType]}
                   </Badge>
                 </div>
-                <div className="font-mono text-[10px] text-zinc-500">
+                <div className="font-mono text-[11px] text-muted-foreground">
                   {item.platform}
                 </div>
               </div>
@@ -233,39 +313,79 @@ export function ProductsTableView({
             const item = row.original;
             const pixels = item.trackingPixels ?? [];
             const ship = item.shippingSignals;
+            const isDtc = item.channelType === "independent_dtc";
+            const hasStack =
+              Boolean(item.cmsPlatform) ||
+              Boolean(ship?.codAvailable) ||
+              Boolean(ship?.parcelLockerAvailable);
+
             return (
-              <div className="max-w-[190px] space-y-1">
-                <div className="flex flex-wrap items-center gap-1">
-                  {item.cmsPlatform ? (
-                    <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.2 text-[10px] font-medium text-zinc-800">
-                      {item.cmsPlatform}
-                    </span>
-                  ) : null}
-                  {ship?.codAvailable ? (
-                    <span className="rounded border border-zinc-200 bg-white px-1 py-0.2 font-mono text-[10px] text-zinc-600">
-                      COD
-                    </span>
-                  ) : null}
-                  {ship?.parcelLockerAvailable ? (
-                    <span className="rounded border border-zinc-200 bg-white px-1 py-0.2 font-mono text-[10px] text-zinc-600">
-                      Locker
-                    </span>
-                  ) : null}
-                </div>
+              <div className="max-w-[195px] space-y-1">
+                {hasStack ? (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {item.cmsPlatform ? (
+                      <Badge
+                        variant="outline"
+                        className="bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground"
+                      >
+                        {item.cmsPlatform}
+                      </Badge>
+                    ) : null}
+                    {ship?.codAvailable ? (
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Badge
+                              variant="outline"
+                              className="cursor-help bg-card px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                            />
+                          }
+                        >
+                          COD
+                        </TooltipTrigger>
+                        <TooltipContent className="text-xs">
+                          Cash on Delivery supported
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : null}
+                    {ship?.parcelLockerAvailable ? (
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Badge
+                              variant="outline"
+                              className="cursor-help bg-card px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                            />
+                          }
+                        >
+                          Locker
+                        </TooltipTrigger>
+                        <TooltipContent className="text-xs">
+                          Parcel locker pickup supported
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : null}
+                  </div>
+                ) : null}
                 {pixels.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1">
                     {pixels.map((px) => (
-                      <span
+                      <Badge
                         key={px}
-                        className="rounded border border-blue-100 bg-blue-50/70 px-1.5 py-0.2 text-[10px] text-blue-700"
+                        variant="outline"
+                        className="border-accent-foreground/20 bg-accent/60 px-1.5 py-0.5 text-[11px] text-accent-foreground"
                       >
                         {px.replace(" / gtag", "").replace(" Pixel", "")}
-                      </span>
+                      </Badge>
                     ))}
                   </div>
-                ) : (
-                  <span className="text-[11px] text-zinc-500">No pixels detected</span>
-                )}
+                ) : isDtc ? (
+                  <span className="text-[11px] text-muted-foreground">
+                    No pixels detected
+                  </span>
+                ) : !hasStack ? (
+                  <span className="text-[11px] text-muted-foreground">—</span>
+                ) : null}
               </div>
             );
           },
@@ -275,16 +395,19 @@ export function ProductsTableView({
           {
             id: "displayPrice",
             header: ({ column }) => (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
+                aria-label={`Sort by price in ${displayCurrency}`}
                 onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-                className="ml-auto inline-flex items-center gap-1 hover:text-zinc-950"
+                className="ml-auto -mr-1.5 flex h-auto px-1.5 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
               >
                 <span>
                   {displayCurrency} ({taxMode === "net" ? "Net" : "Gross"})
                 </span>
                 <SortIcon sorted={column.getIsSorted()} />
-              </button>
+              </Button>
             ),
             cell: ({ row }) => {
               const item = row.original;
@@ -298,10 +421,10 @@ export function ProductsTableView({
               const rawCur = item.rawCurrency ?? item.nativeCurrency ?? item.currency;
               return (
                 <div className="text-right font-mono tabular-nums">
-                  <div className="text-xs font-medium text-zinc-950">
+                  <div className="text-xs font-medium text-foreground">
                     {formatCurrencyAmount(dispVal, displayCurrency)}
                   </div>
-                  <div className="text-[10px] text-zinc-500">
+                  <div className="text-[11px] text-muted-foreground">
                     {rawPrice.toFixed(2)} {rawCur}
                     {item.vatIncluded && item.vatRate > 0
                       ? ` (${Math.round(item.vatRate * 100)}% VAT)`
@@ -314,41 +437,47 @@ export function ProductsTableView({
         ),
         columnHelper.accessor("rating", {
           header: ({ column }) => (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
+              aria-label="Sort by Rating"
               onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-              className="ml-auto inline-flex items-center gap-1 hover:text-zinc-950"
+              className="ml-auto -mr-1.5 flex h-auto px-1.5 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
             >
               <span>Rating</span>
               <SortIcon sorted={column.getIsSorted()} />
-            </button>
+            </Button>
           ),
           cell: ({ row }) => (
-            <div className="text-right font-mono text-xs text-zinc-700 tabular-nums">
+            <div className="text-right font-mono text-xs text-foreground/80 tabular-nums">
               {row.original.rating !== null ? row.original.rating.toFixed(1) : "—"}
             </div>
           ),
         }),
         columnHelper.accessor("reviewCount", {
           header: ({ column }) => (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
+              aria-label="Sort by Review Count"
               onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-              className="ml-auto inline-flex items-center gap-1 hover:text-zinc-950"
+              className="ml-auto -mr-1.5 flex h-auto px-1.5 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
             >
               <span>Reviews</span>
               <SortIcon sorted={column.getIsSorted()} />
-            </button>
+            </Button>
           ),
           cell: ({ row }) => (
-            <div className="text-right font-mono text-xs text-zinc-700 tabular-nums">
+            <div className="text-right font-mono text-xs text-foreground/80 tabular-nums">
               {row.original.reviewCount.toLocaleString()}
             </div>
           ),
         }),
         columnHelper.display({
           id: "provenance",
-          header: "Evidence & Ads",
+          header: () => <div className="text-right">Evidence &amp; Ads</div>,
           cell: ({ row }) => {
             const item = row.original;
             const dispVal = getProductDisplayPrice(
@@ -360,16 +489,23 @@ export function ProductsTableView({
             return (
               <div className="flex items-center justify-end gap-1.5">
                 {item.metaAdLibraryUrl ? (
-                  <a
-                    href={item.metaAdLibraryUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-8 items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 text-[10px] font-medium text-blue-700 transition-colors hover:bg-blue-100"
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    nativeButton={false}
+                    render={
+                      <a
+                        href={item.metaAdLibraryUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      />
+                    }
                     title="Inspect active campaigns in Meta Ad Library"
+                    className="h-8 gap-1 border-accent-foreground/20 bg-accent/60 px-2 text-[11px] font-medium text-accent-foreground hover:bg-accent"
                   >
                     <span>Meta Ads</span>
-                    <ExternalLink className="h-2.5 w-2.5" />
-                  </a>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </Button>
                 ) : null}
                 <DataIntegrityBadge
                   dataType={item.dataType}
@@ -385,16 +521,23 @@ export function ProductsTableView({
                     })
                   }
                 />
-                <a
-                  href={item.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded border border-zinc-200 text-zinc-600 transition-colors hover:border-zinc-300 hover:text-blue-600"
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  nativeButton={false}
+                  render={
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  }
                   title="Open listing URL"
                   aria-label={`Open ${item.title} listing`}
+                  className="h-8 w-8 text-muted-foreground hover:text-accent-foreground"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
               </div>
             );
           },
@@ -414,6 +557,18 @@ export function ProductsTableView({
     (state) => ({ sorting: state.sorting })
   );
 
+  const allRows = table.getRowModel().rows;
+  const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
+  const safePageIndex = Math.min(pageIndex, totalPages - 1);
+  const pagedRows = useMemo(
+    () =>
+      allRows.slice(
+        safePageIndex * PAGE_SIZE,
+        safePageIndex * PAGE_SIZE + PAGE_SIZE
+      ),
+    [allRows, safePageIndex]
+  );
+
   const hasLocalFilters =
     search.trim() !== "" ||
     platformFilter !== "all" ||
@@ -422,145 +577,229 @@ export function ProductsTableView({
     minPrice !== "" ||
     maxPrice !== "";
 
-  const resetAllFilters = () => {
+  const isDrilldownActive =
+    Boolean(drilldownQuery?.value) && search === drilldownQuery?.value;
+
+  const resetLocalFilters = () => {
     setSearch("");
     setPlatformFilter("all");
     setCmsFilter("all");
     setMinRatingFilter("all");
     setMinPrice("");
     setMaxPrice("");
+  };
+
+  const resetAllFilters = () => {
+    resetLocalFilters();
     onResetGlobalFilters?.();
   };
 
   return (
     <div className="space-y-3">
-      {/* Toolbar */}
-      <div className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3 lg:flex-row lg:items-center">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1 sm:max-w-[250px]">
-            <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-zinc-500" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search title, brand, CMS, pixels..."
-              aria-label="Search listings"
-              className="h-9 border-zinc-200 pl-8 text-xs sm:h-8"
-            />
+      {/* Grouped Filter Toolbar */}
+      <Card className="py-2.5 shadow-none">
+        <CardContent className="space-y-2 px-3">
+          <div className="flex flex-col justify-between gap-2.5 lg:flex-row lg:items-center">
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              {/* Group 1: Search */}
+              <div className="relative min-w-[200px] flex-1 sm:max-w-[260px]">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  ref={searchInputRef}
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && search) {
+                      e.stopPropagation();
+                      setSearch("");
+                    }
+                  }}
+                  placeholder="Search title, brand, EAN, pixels… (/)"
+                  aria-label="Search listings by title, brand, EAN, or tracking pixels"
+                  className="h-9 pr-8 pl-8 text-xs sm:h-8"
+                />
+                {search ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setSearch("")}
+                    aria-label="Clear search"
+                    className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
+              </div>
+
+              <Separator orientation="vertical" className="hidden h-5 lg:block" />
+
+              {/* Group 2: Facets (Platform, CMS, Rating) */}
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={platformFilter}
+                  onValueChange={(value) => setPlatformFilter(value ?? "all")}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="Filter by platform"
+                    className="h-9 min-w-[140px] text-xs sm:h-8"
+                  >
+                    <SelectValue>
+                      {platformFilter === "all"
+                        ? "Platform: All"
+                        : `Platform: ${platformFilter}`}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All platforms</SelectItem>
+                    {platforms.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {p}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                {cmsList.length > 0 ? (
+                  <Select
+                    value={cmsFilter}
+                    onValueChange={(value) => setCmsFilter(value ?? "all")}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      aria-label="Filter by CMS platform"
+                      className="h-9 min-w-[115px] text-xs sm:h-8"
+                    >
+                      <SelectValue>
+                        {cmsFilter === "all" ? "CMS: All" : `CMS: ${cmsFilter}`}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All CMS</SelectItem>
+                      {cmsList.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+
+                <Select
+                  value={minRatingFilter}
+                  onValueChange={(value) => setMinRatingFilter(value ?? "all")}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="Minimum rating"
+                    className="h-9 min-w-[120px] text-xs sm:h-8"
+                  >
+                    <SelectValue>
+                      {minRatingFilter === "all"
+                        ? "Rating: Any"
+                        : `Rating: ${minRatingFilter}★+`}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Any rating</SelectItem>
+                    <SelectItem value="4.5">4.5★ &amp; up</SelectItem>
+                    <SelectItem value="4.2">4.2★ &amp; up</SelectItem>
+                    <SelectItem value="4.0">4.0★ &amp; up</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Separator orientation="vertical" className="hidden h-5 lg:block" />
+
+              {/* Group 3: Price Range */}
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  min={0}
+                  value={minPrice}
+                  onChange={(e) => setMinPrice(e.target.value)}
+                  placeholder={`Min ${displayCurrency}`}
+                  aria-label={`Minimum price in ${displayCurrency}`}
+                  aria-invalid={isRangeInvalid}
+                  className="h-9 w-28 text-xs tabular-nums sm:h-8"
+                />
+                <span className="text-muted-foreground">–</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(e.target.value)}
+                  placeholder={`Max ${displayCurrency}`}
+                  aria-label={`Maximum price in ${displayCurrency}`}
+                  aria-invalid={isRangeInvalid}
+                  className="h-9 w-28 text-xs tabular-nums sm:h-8"
+                />
+              </div>
+
+              {hasLocalFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetLocalFilters}
+                  className="h-9 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground sm:h-8"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Clear table filters</span>
+                </Button>
+              ) : null}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2 font-mono text-[11px] text-muted-foreground tabular-nums">
+              {hasActiveGlobalFilters ? (
+                <Badge variant="outline" className="font-sans text-[11px] font-normal">
+                  Global filter active
+                </Badge>
+              ) : null}
+              <span>
+                {filteredProducts.length} / {products.length} listings
+              </span>
+            </div>
           </div>
 
-          <Select
-            value={platformFilter}
-            onValueChange={(val) => setPlatformFilter(val ?? "all")}
-          >
-            <SelectTrigger
-              size="sm"
-              aria-label="Filter by platform"
-              className="h-9 min-w-[140px] border-zinc-200 text-xs sm:h-8"
-            >
-              <SelectValue placeholder="All Platforms">
-                {platformFilter === "all" ? "Platform: All" : platformFilter}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Platforms</SelectItem>
-              {platforms.map((plat) => (
-                <SelectItem key={plat} value={plat}>
-                  {plat}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {cmsList.length > 0 ? (
-            <Select
-              value={cmsFilter}
-              onValueChange={(val) => setCmsFilter(val ?? "all")}
-            >
-              <SelectTrigger
-                size="sm"
-                aria-label="Filter by CMS"
-                className="h-9 min-w-[125px] border-zinc-200 text-xs sm:h-8"
-              >
-                <SelectValue placeholder="All CMS">
-                  {cmsFilter === "all" ? "CMS: All" : cmsFilter}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All CMS</SelectItem>
-                {cmsList.map((cms) => (
-                  <SelectItem key={cms} value={cms}>
-                    {cms}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          {isRangeInvalid || isDrilldownActive ? (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              {isRangeInvalid ? (
+                <span className="font-medium text-destructive">
+                  Min price ({minPrice} {displayCurrency}) exceeds max price ({maxPrice}{" "}
+                  {displayCurrency}).
+                </span>
+              ) : null}
+              {isDrilldownActive ? (
+                <Badge
+                  variant="outline"
+                  className="gap-1.5 border-accent-foreground/20 bg-accent/60 text-[11px] text-accent-foreground"
+                >
+                  <span>Filtered from Overview: &ldquo;{drilldownQuery?.value}&rdquo;</span>
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    aria-label="Dismiss Overview filter"
+                    className="rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </Badge>
+              ) : null}
+            </div>
           ) : null}
-
-          <Select
-            value={minRatingFilter}
-            onValueChange={(val) => setMinRatingFilter(val ?? "all")}
-          >
-            <SelectTrigger
-              size="sm"
-              aria-label="Filter by minimum rating"
-              className="h-9 min-w-[120px] border-zinc-200 text-xs sm:h-8"
-            >
-              <SelectValue placeholder="Any Rating">
-                {minRatingFilter === "all" ? "Rating: Any" : `${minRatingFilter}+ Stars`}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Any Rating</SelectItem>
-              <SelectItem value="4.5">4.5+ Stars</SelectItem>
-              <SelectItem value="4.3">4.3+ Stars</SelectItem>
-              <SelectItem value="4.0">4.0+ Stars</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <div className="flex items-center gap-1.5">
-            <Input
-              type="number"
-              min={0}
-              value={minPrice}
-              onChange={(e) => setMinPrice(e.target.value)}
-              placeholder={`Min ${displayCurrency}`}
-              aria-label={`Minimum price in ${displayCurrency}`}
-              className="h-9 w-24 border-zinc-200 font-mono text-xs tabular-nums sm:h-8 sm:w-22"
-            />
-            <span className="text-xs text-zinc-500">–</span>
-            <Input
-              type="number"
-              min={0}
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
-              placeholder={`Max ${displayCurrency}`}
-              aria-label={`Maximum price in ${displayCurrency}`}
-              className="h-9 w-24 border-zinc-200 font-mono text-xs tabular-nums sm:h-8 sm:w-22"
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-3 lg:justify-end">
-          {hasLocalFilters ? (
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="inline-flex h-8 items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>Clear table filters</span>
-            </button>
-          ) : null}
-          <span className="font-mono text-xs text-zinc-600 tabular-nums">
-            {filteredProducts.length} / {products.length} listings
-          </span>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* Mobile Card List (< md) */}
       <div className="space-y-2.5 md:hidden">
-        {table.getRowModel().rows.length > 0 ? (
-          table.getRowModel().rows.map((row) => {
+        {pagedRows.length > 0 ? (
+          pagedRows.map((row) => {
             const item = row.original;
             const dispVal = getProductDisplayPrice(
               item,
@@ -568,166 +807,252 @@ export function ProductsTableView({
               taxMode,
               fxRatesEur
             );
+            const rawPrice = item.rawPrice ?? item.nativePrice ?? item.price;
+            const rawCur = item.rawCurrency ?? item.nativeCurrency ?? item.currency;
             return (
-              <div
-                key={item.id}
-                className="rounded-lg border border-zinc-200 bg-white p-3.5 text-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onInspectProvenance({
-                        title: item.title,
-                        subtitle: `${item.regionCode} · ${item.brand} · ${formatCurrencyAmount(
-                          dispVal,
-                          displayCurrency
-                        )}`,
-                        provenance: item.provenance,
-                      })
-                    }
-                    className="text-left font-medium text-zinc-950 hover:text-blue-700"
-                  >
-                    {item.title}
-                  </button>
-                  <div className="shrink-0 text-right font-mono font-semibold text-zinc-950 tabular-nums">
-                    {formatCurrencyAmount(dispVal, displayCurrency)}
+              <Card key={item.id} className="py-3 text-xs shadow-none">
+                <CardContent className="space-y-2 px-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <Button
+                      type="button"
+                      variant="link"
+                      onClick={() =>
+                        onInspectProvenance({
+                          title: item.title,
+                          subtitle: `${item.regionCode} · ${item.brand} · ${formatCurrencyAmount(
+                            dispVal,
+                            displayCurrency
+                          )}`,
+                          provenance: item.provenance,
+                        })
+                      }
+                      className="min-h-10 flex-1 justify-start whitespace-normal p-0 text-left text-xs font-medium text-foreground hover:text-accent-foreground"
+                    >
+                      {item.title}
+                    </Button>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <div className="font-semibold text-foreground">
+                        {formatCurrencyAmount(dispVal, displayCurrency)}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {rawPrice.toFixed(2)} {rawCur}
+                        {item.vatIncluded && item.vatRate > 0
+                          ? ` (${Math.round(item.vatRate * 100)}% VAT)`
+                          : ""}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-600">
-                  <span className="font-mono font-medium text-zinc-800">
-                    {item.regionCode} · {CHANNEL_LABEL[item.channelType]}
-                  </span>
-                  <span>·</span>
-                  <span>{item.platform}</span>
-                  <span>·</span>
-                  <span className="font-mono tabular-nums">
-                    {item.rating !== null ? `${item.rating.toFixed(1)}★` : "—"} (
-                    {item.reviewCount.toLocaleString()})
-                  </span>
-                </div>
-                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-zinc-100 pt-2">
-                  <DataIntegrityBadge
-                    dataType={item.dataType}
-                    confidence={item.confidence}
-                    onClick={() =>
-                      onInspectProvenance({
-                        title: item.title,
-                        subtitle: `${item.regionCode} · ${item.brand} · ${formatCurrencyAmount(
-                          dispVal,
-                          displayCurrency
-                        )}`,
-                        provenance: item.provenance,
-                      })
-                    }
-                  />
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-8 items-center gap-1 rounded border border-zinc-200 px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50"
-                  >
-                    <span>Open listing</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-              </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span className="font-mono font-medium text-foreground/90">
+                      {item.regionCode} · {CHANNEL_LABEL[item.channelType]}
+                    </span>
+                    <span>·</span>
+                    <span>{item.platform}</span>
+                    <span>·</span>
+                    <span className="font-mono tabular-nums">
+                      {item.rating !== null ? `${item.rating.toFixed(1)}★` : "—"} (
+                      {item.reviewCount.toLocaleString()})
+                    </span>
+                    {item.cmsPlatform ? (
+                      <>
+                        <span>·</span>
+                        <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
+                          {item.cmsPlatform}
+                        </Badge>
+                      </>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+                    <DataIntegrityBadge
+                      dataType={item.dataType}
+                      confidence={item.confidence}
+                      onClick={() =>
+                        onInspectProvenance({
+                          title: item.title,
+                          subtitle: `${item.regionCode} · ${item.brand} · ${formatCurrencyAmount(
+                            dispVal,
+                            displayCurrency
+                          )}`,
+                          provenance: item.provenance,
+                        })
+                      }
+                    />
+                    <div className="flex items-center gap-1.5">
+                      {item.metaAdLibraryUrl ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          nativeButton={false}
+                          render={
+                            <a
+                              href={item.metaAdLibraryUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                            />
+                          }
+                          className="h-9 gap-1 border-accent-foreground/20 bg-accent/60 px-2.5 text-[11px] font-medium text-accent-foreground"
+                        >
+                          <span>Meta Ads</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={
+                          <a href={item.url} target="_blank" rel="noreferrer" />
+                        }
+                        className="h-9 gap-1 px-2.5 text-[11px]"
+                      >
+                        <span>Open listing</span>
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             );
           })
         ) : (
-          <div className="rounded-lg border border-zinc-200 bg-white p-8 text-center text-xs text-zinc-600">
-            <p>No listings match the current filters.</p>
-            {hasLocalFilters || hasActiveGlobalFilters ? (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="mt-3 inline-flex h-9 items-center rounded-md bg-zinc-900 px-3 text-xs font-medium text-white"
-              >
-                Reset all filters
-              </button>
-            ) : null}
-          </div>
+          <Card className="py-8 text-center text-xs text-muted-foreground shadow-none">
+            <CardContent>
+              <p>
+                {isRangeInvalid
+                  ? "Min price exceeds max price. Adjust your price range."
+                  : "No listings match the current filters."}
+              </p>
+              {hasLocalFilters || hasActiveGlobalFilters ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={resetAllFilters}
+                  className="mt-3 h-9 px-3 text-xs"
+                >
+                  Reset all filters
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
         )}
       </div>
 
       {/* Desktop TanStack Table (>= md) */}
-      <div className="hidden overflow-hidden rounded-lg border border-zinc-200 bg-white md:block">
-        <div className="max-h-[70vh] overflow-auto">
-          <Table>
-            <TableHeader className="sticky top-0 z-10 bg-zinc-50/95 backdrop-blur-xs">
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow
-                  key={headerGroup.id}
-                  className="border-zinc-200 bg-zinc-50/80 hover:bg-zinc-50/80"
+      <Card className="hidden gap-0 overflow-hidden py-0 shadow-none md:block [&_[data-slot=table-container]]:max-h-[70vh] [&_[data-slot=table-container]]:overflow-auto">
+        <Table>
+          <TableHeader className="sticky top-0 z-10 bg-muted/90 backdrop-blur-xs">
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow
+                key={headerGroup.id}
+                className="bg-muted/60 hover:bg-muted/60"
+              >
+                {headerGroup.headers.map((header) => {
+                  const sorted = header.column.getIsSorted();
+                  return (
+                    <TableHead
+                      key={header.id}
+                      aria-sort={
+                        sorted === "asc"
+                          ? "ascending"
+                          : sorted === "desc"
+                            ? "descending"
+                            : header.column.getCanSort()
+                              ? "none"
+                              : undefined
+                      }
+                      className="h-9 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                    >
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(
+                            header.column.columnDef.header,
+                            header.getContext()
+                          )}
+                    </TableHead>
+                  );
+                })}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {pagedRows.length > 0 ? (
+              pagedRows.map((row) => (
+                <TableRow key={row.id}>
+                  {row.getAllCells().map((cell) => (
+                    <TableCell key={cell.id} className="px-3 py-2.5 align-top">
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext()
+                      )}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : (
+              <TableRow className="hover:bg-transparent">
+                <TableCell
+                  colSpan={columns.length}
+                  className="py-10 text-center text-xs text-muted-foreground"
                 >
-                  {headerGroup.headers.map((header) => {
-                    const sorted = header.column.getIsSorted();
-                    return (
-                      <TableHead
-                        key={header.id}
-                        aria-sort={
-                          sorted === "asc"
-                            ? "ascending"
-                            : sorted === "desc"
-                              ? "descending"
-                              : header.column.getCanSort()
-                                ? "none"
-                                : undefined
-                        }
-                        className="h-9 px-3 text-[11px] font-medium uppercase tracking-wider text-zinc-600"
-                      >
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(
-                              header.column.columnDef.header,
-                              header.getContext()
-                            )}
-                      </TableHead>
-                    );
-                  })}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.length > 0 ? (
-                table.getRowModel().rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    className="border-zinc-100 hover:bg-zinc-50/80"
-                  >
-                    {row.getAllCells().map((cell) => (
-                      <TableCell key={cell.id} className="px-3 py-2.5 align-top">
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext()
-                        )}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell
-                    colSpan={columns.length}
-                    className="py-10 text-center text-xs text-zinc-600"
-                  >
-                    <p>No listings match the current filters.</p>
-                    {hasLocalFilters || hasActiveGlobalFilters ? (
-                      <button
-                        type="button"
-                        onClick={resetAllFilters}
-                        className="mt-3 inline-flex h-8 items-center rounded-md bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-800"
-                      >
-                        Reset all filters
-                      </button>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+                  <p>
+                    {isRangeInvalid
+                      ? "Min price exceeds max price. Adjust your price range."
+                      : "No listings match the current filters."}
+                  </p>
+                  {hasLocalFilters || hasActiveGlobalFilters ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={resetAllFilters}
+                      className="mt-3 h-8 px-3 text-xs"
+                    >
+                      Reset all filters
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </Card>
+
+      {/* Pagination Bar (when > PAGE_SIZE rows) */}
+      {totalPages > 1 ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="font-mono tabular-nums">
+            Showing {safePageIndex * PAGE_SIZE + 1}–
+            {Math.min((safePageIndex + 1) * PAGE_SIZE, allRows.length)} of{" "}
+            {allRows.length}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={safePageIndex === 0}
+              onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+              className="h-8 gap-1 px-2 text-xs"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Prev</span>
+            </Button>
+            <span className="px-2 font-mono tabular-nums">
+              {safePageIndex + 1} / {totalPages}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={safePageIndex >= totalPages - 1}
+              onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
+              className="h-8 gap-1 px-2 text-xs"
+            >
+              <span>Next</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }

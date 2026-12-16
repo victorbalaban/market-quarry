@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Database } from "lucide-react";
+import { Home } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -11,19 +12,19 @@ export function AppShell({ children, breadcrumb }: AppShellProps) {
   const isHome = !breadcrumb;
 
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-950">
+    <div className="min-h-screen bg-background text-foreground">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:rounded-md focus:border focus:border-zinc-300 focus:bg-white focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-zinc-950 focus:shadow-sm"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-foreground focus:shadow-sm"
       >
         Skip to main content
       </a>
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
         <div className="mx-auto flex h-12 max-w-[1380px] items-center justify-between px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3 text-sm">
             <Link
               href="/"
-              className="flex shrink-0 items-center gap-2 font-semibold tracking-tight text-zinc-950 hover:text-zinc-700"
+              className="flex h-7 shrink-0 items-center gap-2 rounded-md font-semibold tracking-tight text-foreground outline-none hover:text-foreground/80 focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <Image
                 src="/logo.svg"
@@ -33,39 +34,33 @@ export function AppShell({ children, breadcrumb }: AppShellProps) {
                 priority
                 className="h-[22px] w-[22px] shrink-0"
               />
-              <span>Market<span className="text-blue-600">Quarry</span></span>
+              <span>
+                Market<span className="text-ring">Quarry</span>
+              </span>
             </Link>
             {breadcrumb ? (
               <>
-                <span aria-hidden="true" className="text-zinc-400">
+                <span aria-hidden="true" className="text-muted-foreground/60">
                   /
                 </span>
-                <span className="max-w-[360px] truncate text-xs font-medium text-zinc-600">
+                <span className="max-w-[360px] truncate text-xs font-medium text-muted-foreground">
                   {breadcrumb}
                 </span>
               </>
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-4">
-            <span className="hidden items-center gap-1.5 text-[11px] font-mono text-zinc-600 sm:inline-flex">
-              <Database aria-hidden="true" className="h-3 w-3 text-blue-600" />
-              <span>data/market.db</span>
-            </span>
-            <nav aria-label="Primary">
-              <Link
-                href="/"
-                aria-current={isHome ? "page" : undefined}
-                className={`text-xs font-medium transition-colors ${
-                  isHome
-                    ? "text-zinc-950 underline decoration-zinc-400 underline-offset-4"
-                    : "text-zinc-600 hover:text-zinc-950"
-                }`}
-              >
-                All Runs
-              </Link>
-            </nav>
-          </div>
+          <nav aria-label="Primary" className="flex shrink-0 items-center gap-2">
+            <Button
+              variant={isHome ? "secondary" : "outline"}
+              size="sm"
+              nativeButton={false}
+              render={<Link href="/" aria-current={isHome ? "page" : undefined} />}
+            >
+              <Home aria-hidden="true" data-icon="inline-start" />
+              All Runs
+            </Button>
+          </nav>
         </div>
       </header>
       <main id="main-content" className="mx-auto max-w-[1380px] px-4 py-6 sm:px-6">

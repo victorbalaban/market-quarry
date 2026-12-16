@@ -1,16 +1,37 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Info, RotateCcw } from "lucide-react";
 import { DataIntegrityBadge } from "@/components/DataIntegrityBadge";
 import type { ProvenanceTarget } from "@/components/ProvenanceSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   CLIENT_FALLBACK_EUR_RATES,
   convertFromEur,
@@ -29,14 +50,22 @@ interface BlueprintSandboxViewProps {
 }
 
 type RegionPresetId = "RO" | "EU" | "US";
-type ChannelPresetId = "OWN_DTC" | "EMAG" | "ETSY" | "AMAZON_FBA";
+type PhysicalChannelId = "OWN_DTC" | "EMAG" | "ETSY" | "AMAZON_FBA";
+type SaasChannelId = "STRIPE" | "PADDLE" | "APP_STORE";
+type ChannelPresetId = PhysicalChannelId | SaasChannelId;
 
-const REGION_PRESETS: Record<
+interface ChannelPresetSpec {
+  label: string;
+  feePct: number;
+  flatFeeUsd: number;
+}
+
+const PHYSICAL_REGION_PRESETS: Record<
   RegionPresetId,
   { label: string; vatPercent: number; returnRatePercent: number; note: string }
 > = {
   RO: {
-    label: "Romania (21% VAT + COD)",
+    label: "RO (21% VAT + COD)",
     vatPercent: 21,
     returnRatePercent: 8.5,
     note: "21% RO standard VAT + elevated COD (ramburs) refusal/return buffer (8.5%).",
@@ -48,28 +77,109 @@ const REGION_PRESETS: Record<
     note: "EU One-Stop-Shop blended 20% VAT with prepaid card/SEPA checkout.",
   },
   US: {
-    label: "US Pre-Tax (0% VAT)",
+    label: "US (0% VAT)",
     vatPercent: 0,
     returnRatePercent: 4.0,
     note: "US pre-tax list pricing (state sales tax collected at checkout).",
   },
 };
 
-const CHANNEL_PRESETS: Record<
-  ChannelPresetId,
-  { label: string; feePct: number; flatShippingUsd: number }
+const SAAS_REGION_PRESETS: Record<
+  RegionPresetId,
+  { label: string; vatPercent: number; returnRatePercent: number; note: string }
 > = {
-  OWN_DTC: { label: "Own DTC", feePct: 2.9, flatShippingUsd: 7.5 },
-  EMAG: { label: "eMAG Marketplace", feePct: 15.0, flatShippingUsd: 5.0 },
-  ETSY: { label: "Etsy", feePct: 10.5, flatShippingUsd: 6.0 },
-  AMAZON_FBA: { label: "Amazon FBA", feePct: 15.0, flatShippingUsd: 8.5 },
+  RO: {
+    label: "RO (21% VAT)",
+    vatPercent: 21,
+    returnRatePercent: 4.0,
+    note: "21% RO B2C VAT with baseline 4.0% monthly SaaS churn.",
+  },
+  EU: {
+    label: "EU OSS (20% VAT)",
+    vatPercent: 20,
+    returnRatePercent: 3.5,
+    note: "EU One-Stop-Shop digital VAT (20%) with 3.5% monthly churn.",
+  },
+  US: {
+    label: "US (0% VAT)",
+    vatPercent: 0,
+    returnRatePercent: 3.5,
+    note: "US pre-tax SaaS pricing with 3.5% monthly churn.",
+  },
+};
+
+const PHYSICAL_CHANNELS: Record<PhysicalChannelId, ChannelPresetSpec> = {
+  OWN_DTC: { label: "Own DTC", feePct: 2.9, flatFeeUsd: 7.5 },
+  EMAG: { label: "eMAG", feePct: 15.0, flatFeeUsd: 5.0 },
+  ETSY: { label: "Etsy", feePct: 10.5, flatFeeUsd: 6.0 },
+  AMAZON_FBA: { label: "Amazon FBA", feePct: 15.0, flatFeeUsd: 8.5 },
+};
+
+const SAAS_CHANNELS: Record<SaasChannelId, ChannelPresetSpec> = {
+  STRIPE: { label: "Stripe Direct", feePct: 2.9, flatFeeUsd: 0.3 },
+  PADDLE: { label: "Paddle MoR", feePct: 5.0, flatFeeUsd: 0.5 },
+  APP_STORE: { label: "App Marketplace", feePct: 15.0, flatFeeUsd: 0 },
 };
 
 const PRIORITY_BADGE: Record<"p0" | "p1" | "p2", string> = {
-  p0: "border-blue-200 bg-blue-50 text-blue-700",
-  p1: "border-zinc-300 bg-zinc-100 text-zinc-900",
-  p2: "border-zinc-200 bg-zinc-50 text-zinc-600",
+  p0: "border-accent-foreground/25 bg-accent/70 text-accent-foreground font-semibold",
+  p1: "border-foreground/25 bg-secondary text-foreground font-medium",
+  p2: "border-border bg-muted/60 text-muted-foreground font-normal",
 };
+
+interface DraftNumberInputProps {
+  id: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onCommit: (next: number) => void;
+  className?: string;
+}
+
+function DraftNumberInput({
+  id,
+  value,
+  min = 0,
+  max,
+  step = 1,
+  onCommit,
+  className,
+}: DraftNumberInputProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  return (
+    <Input
+      id={id}
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={draft ?? value}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft === null) return;
+        const parsed = Number(draft);
+        if (draft.trim() !== "" && !Number.isNaN(parsed)) {
+          const clamped =
+            max !== undefined
+              ? Math.min(max, Math.max(min, parsed))
+              : Math.max(min, parsed);
+          onCommit(clamped);
+        }
+        setDraft(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          (e.currentTarget as HTMLInputElement).blur();
+        } else if (e.key === "Escape") {
+          setDraft(null);
+        }
+      }}
+      className={className}
+    />
+  );
+}
 
 export function BlueprintSandboxView({
   blueprint,
@@ -79,6 +189,13 @@ export function BlueprintSandboxView({
   displayCurrency,
   onInspectProvenance,
 }: BlueprintSandboxViewProps) {
+  const isPhysical = productType === "physical";
+  const regionPresets = isPhysical ? PHYSICAL_REGION_PRESETS : SAAS_REGION_PRESETS;
+  const channelPresets: Record<string, ChannelPresetSpec> = isPhysical
+    ? PHYSICAL_CHANNELS
+    : SAAS_CHANNELS;
+  const defaultChannelId: ChannelPresetId = isPhysical ? "OWN_DTC" : "STRIPE";
+
   const defaults = blueprint.unitEconomicsDefaults;
   const rates = fxRatesEur ?? CLIENT_FALLBACK_EUR_RATES;
   const usdPerEur = rates.USD ?? CLIENT_FALLBACK_EUR_RATES.USD;
@@ -100,31 +217,49 @@ export function BlueprintSandboxView({
     formatCurrencyAmount(convertUsdToActive(usdVal), displayCurrency, compact);
 
   const [regionPreset, setRegionPreset] = useState<RegionPresetId>("RO");
-  const [channelPreset, setChannelPreset] = useState<ChannelPresetId | "CUSTOM">("OWN_DTC");
+  const [channelPreset, setChannelPreset] = useState<ChannelPresetId | "CUSTOM">(
+    defaultChannelId
+  );
+  const [lastPresetId, setLastPresetId] =
+    useState<ChannelPresetId>(defaultChannelId);
 
   const [targetPriceUsd, setTargetPriceUsd] = useState<number>(
     defaults.targetPriceUsd
   );
   const [priceDraft, setPriceDraft] = useState<string | null>(null);
-  const [vatRatePct, setVatRatePct] = useState<number>(21);
+  const [vatRatePct, setVatRatePct] = useState<number>(
+    regionPresets.RO.vatPercent
+  );
   const [cogsUsd, setCogsUsd] = useState<number>(defaults.cogsOrInfraPerUnitUsd);
   const [customFulfillmentFeeUsd, setCustomFulfillmentFeeUsd] = useState<number>(
     defaults.shippingOrPaymentFeeUsd
   );
   const [cacUsd, setCacUsd] = useState<number>(defaults.cacUsd);
-  const [returnRatePct, setReturnRatePct] = useState<number>(8.5);
+  const [returnRatePct, setReturnRatePct] = useState<number>(
+    regionPresets.RO.returnRatePercent
+  );
   const [fixedOverheadUsd, setFixedOverheadUsd] = useState<number>(
     defaults.fixedMonthlyOverheadUsd
   );
 
+  const activeChannelSpec =
+    channelPreset !== "CUSTOM" ? channelPresets[channelPreset] : null;
+
   const effectiveFulfillmentFeeUsd = useMemo(() => {
-    if (channelPreset === "CUSTOM") return customFulfillmentFeeUsd;
-    const c = CHANNEL_PRESETS[channelPreset];
-    return Math.round((targetPriceUsd * (c.feePct / 100) + c.flatShippingUsd) * 100) / 100;
-  }, [channelPreset, customFulfillmentFeeUsd, targetPriceUsd]);
+    if (channelPreset === "CUSTOM" || !activeChannelSpec) {
+      return customFulfillmentFeeUsd;
+    }
+    return (
+      Math.round(
+        (targetPriceUsd * (activeChannelSpec.feePct / 100) +
+          activeChannelSpec.flatFeeUsd) *
+          100
+      ) / 100
+    );
+  }, [channelPreset, activeChannelSpec, customFulfillmentFeeUsd, targetPriceUsd]);
 
   const applyRegionPreset = (id: RegionPresetId) => {
-    const p = REGION_PRESETS[id];
+    const p = regionPresets[id];
     setRegionPreset(id);
     setVatRatePct(p.vatPercent);
     setReturnRatePct(p.returnRatePercent);
@@ -132,20 +267,32 @@ export function BlueprintSandboxView({
 
   const applyChannelPreset = (id: ChannelPresetId) => {
     setChannelPreset(id);
+    setLastPresetId(id);
   };
 
   const resetDefaults = () => {
     setRegionPreset("RO");
-    setChannelPreset("OWN_DTC");
+    setChannelPreset(defaultChannelId);
+    setLastPresetId(defaultChannelId);
     setTargetPriceUsd(defaults.targetPriceUsd);
     setPriceDraft(null);
-    setVatRatePct(REGION_PRESETS.RO.vatPercent);
+    setVatRatePct(regionPresets.RO.vatPercent);
     setCogsUsd(defaults.cogsOrInfraPerUnitUsd);
     setCustomFulfillmentFeeUsd(defaults.shippingOrPaymentFeeUsd);
     setCacUsd(defaults.cacUsd);
-    setReturnRatePct(REGION_PRESETS.RO.returnRatePercent);
+    setReturnRatePct(regionPresets.RO.returnRatePercent);
     setFixedOverheadUsd(defaults.fixedMonthlyOverheadUsd);
   };
+
+  const isDirty =
+    regionPreset !== "RO" ||
+    channelPreset !== defaultChannelId ||
+    Math.abs(targetPriceUsd - defaults.targetPriceUsd) > 0.01 ||
+    Math.abs(vatRatePct - regionPresets.RO.vatPercent) > 0.01 ||
+    Math.abs(cogsUsd - defaults.cogsOrInfraPerUnitUsd) > 0.01 ||
+    Math.abs(cacUsd - defaults.cacUsd) > 0.01 ||
+    Math.abs(returnRatePct - regionPresets.RO.returnRatePercent) > 0.01 ||
+    Math.abs(fixedOverheadUsd - defaults.fixedMonthlyOverheadUsd) > 0.5;
 
   const metrics = useMemo(() => {
     const exVatPrice = targetPriceUsd / (1 + vatRatePct / 100);
@@ -154,7 +301,8 @@ export function BlueprintSandboxView({
     const contributionMargin = netRealizedExVat - variableCost;
     const netMarginPercent =
       exVatPrice > 0 ? (contributionMargin / exVatPrice) * 100 : 0;
-    const grossMarginBeforeCac = netRealizedExVat - cogsUsd - effectiveFulfillmentFeeUsd;
+    const grossMarginBeforeCac =
+      netRealizedExVat - cogsUsd - effectiveFulfillmentFeeUsd;
     const grossMarginPercent =
       exVatPrice > 0 ? (grossMarginBeforeCac / exVatPrice) * 100 : 0;
     const breakEvenUnits =
@@ -188,114 +336,188 @@ export function BlueprintSandboxView({
     scrapedMedianPriceUsd,
   ]);
 
-  const volumes = [250, 500, 1000, 2500];
+  const sensitivityRows = useMemo(() => {
+    const base = [250, 500, 1000, 2500];
+    const be = metrics.breakEvenUnits;
+    const combined =
+      be !== null && be > 0 && be <= 10000 && !base.includes(be)
+        ? [...base, be].sort((a, b) => a - b)
+        : base;
+    return combined.map((qty) => ({
+      qty,
+      isBreakEven: be !== null && qty === be,
+    }));
+  }, [metrics.breakEvenUnits]);
+
+  const sliderMin = Math.max(
+    1,
+    Math.min(
+      Math.round(convertUsdToActive(targetPriceUsd * 0.5)),
+      scrapedMedianPriceUsd > 0
+        ? Math.round(convertUsdToActive(scrapedMedianPriceUsd * 0.4))
+        : 5
+    )
+  );
+  const sliderMax = Math.max(
+    50,
+    Math.round(
+      convertUsdToActive(
+        Math.max(scrapedMedianPriceUsd * 2.5, targetPriceUsd * 1.25)
+      )
+    )
+  );
 
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div className="space-y-4">
+      {/* Mobile Quick-Jump Bar (< lg) */}
+      <div className="flex items-center gap-2 lg:hidden">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          onClick={() =>
+            document
+              .getElementById("blueprint-spec-card")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+          className="h-8 flex-1 text-xs"
+        >
+          Build vs. Beat Spec
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          onClick={() =>
+            document
+              .getElementById("margin-sandbox-card")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+          className="h-8 flex-1 text-xs"
+        >
+          Unit Economics Sandbox
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
         {/* Build vs. Beat Blueprint */}
-        <Card className="border-zinc-200 shadow-none lg:col-span-7">
-          <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
-            <div>
-              <CardTitle className="text-sm font-semibold text-zinc-950">
-                Build vs. Beat Differentiation Blueprint
-              </CardTitle>
-              <p className="text-xs text-zinc-500">
-                Product specification and strategic wedge grounded in scraped pain points
-              </p>
-            </div>
-            <DataIntegrityBadge
-              dataType={blueprint.provenance.dataType}
-              confidence={blueprint.provenance.confidence}
-              onClick={() =>
-                onInspectProvenance({
-                  title: "Build vs. Beat Blueprint Thesis",
-                  subtitle: `Recommended launch price: ${fmt(blueprint.recommendedPriceUsd)}`,
-                  provenance: blueprint.provenance,
-                })
-              }
-            />
+        <Card id="blueprint-spec-card" className="shadow-none lg:col-span-7">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-semibold text-foreground">
+              Build vs. Beat Differentiation Blueprint
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Product specification and strategic wedge grounded in scraped pain points
+            </CardDescription>
+            <CardAction>
+              <DataIntegrityBadge
+                dataType={blueprint.provenance.dataType}
+                confidence={blueprint.provenance.confidence}
+                onClick={() =>
+                  onInspectProvenance({
+                    title: "Build vs. Beat Blueprint Thesis",
+                    subtitle: `Recommended launch price: ${fmt(blueprint.recommendedPriceUsd)}`,
+                    provenance: blueprint.provenance,
+                  })
+                }
+              />
+            </CardAction>
           </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            <div className="rounded-md border border-zinc-200 bg-zinc-50/70 p-3.5">
-              <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+          <CardContent className="space-y-4">
+            <div className="rounded-md border border-border bg-muted/50 p-3.5">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Core Thesis
               </div>
-              <p className="mt-1 leading-relaxed text-zinc-900">
+              <p className="mt-1 text-sm leading-relaxed text-foreground">
                 {blueprint.coreThesis}
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-md border border-zinc-200 p-3">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="rounded-md border border-border p-3">
+                <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Target Beachhead Segment
                 </div>
-                <p className="mt-1 leading-relaxed text-zinc-800">
+                <p className="mt-1 text-sm leading-relaxed text-foreground/90">
                   {blueprint.targetSegment}
                 </p>
               </div>
-              <div className="rounded-md border border-zinc-200 p-3">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="rounded-md border border-border p-3">
+                <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Recommended Retail Price
                 </div>
-                <div className="mt-1 font-mono text-base font-semibold text-zinc-950 tabular-nums">
+                <div className="mt-1 font-mono text-lg font-semibold text-foreground tabular-nums">
                   {fmt(blueprint.recommendedPriceUsd)}
                 </div>
-                <p className="mt-0.5 leading-snug text-zinc-600">
+                <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
                   {blueprint.pricingJustification}
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Must-Have Product Specification
               </div>
-              <div className="space-y-2">
-                {blueprint.mustHaveFeatures.map((feat) => (
-                  <div
-                    key={feat.title}
-                    className="rounded-md border border-zinc-200 bg-white p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-zinc-950">
-                        {feat.title}
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className={`font-mono text-[10px] uppercase ${PRIORITY_BADGE[feat.priority]}`}
-                      >
-                        {feat.priority}
-                      </Badge>
+              {blueprint.mustHaveFeatures.length === 0 ? (
+                <div className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  No feature specifications recorded.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {blueprint.mustHaveFeatures.map((feat, fIdx) => (
+                    <div
+                      key={`${feat.title}-${fIdx}`}
+                      className="rounded-md border border-border bg-card p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-foreground">
+                          {feat.title}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className={`font-mono text-[11px] uppercase ${PRIORITY_BADGE[feat.priority]}`}
+                        >
+                          {feat.priority}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-sm leading-relaxed text-foreground/85">
+                        {feat.rationale}
+                      </p>
+                      <div className="mt-1.5 text-xs text-muted-foreground">
+                        Resolves:{" "}
+                        <span className="text-foreground/90">
+                          {feat.addressesPainPoint}
+                        </span>
+                      </div>
                     </div>
-                    <p className="mt-1 leading-relaxed text-zinc-700">
-                      {feat.rationale}
-                    </p>
-                    <div className="mt-1.5 text-[11px] text-zinc-500">
-                      Resolves: <span className="text-zinc-800">{feat.addressesPainPoint}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-md border border-zinc-200 p-3">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="rounded-md border border-border p-3">
+                <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Pitfalls to Avoid
                 </div>
-                <ul className="mt-1.5 space-y-1 text-zinc-700">
-                  {blueprint.avoidPitfalls.map((pitfall) => (
-                    <li key={pitfall}>• {pitfall}</li>
-                  ))}
-                </ul>
+                {blueprint.avoidPitfalls.length === 0 ? (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    No pitfalls recorded.
+                  </p>
+                ) : (
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm text-foreground/85">
+                    {blueprint.avoidPitfalls.map((pitfall, pIdx) => (
+                      <li key={`${pitfall}-${pIdx}`}>{pitfall}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              <div className="rounded-md border border-zinc-200 p-3">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="rounded-md border border-border p-3">
+                <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Defensibility &amp; Moat
                 </div>
-                <p className="mt-1.5 leading-relaxed text-zinc-700">
+                <p className="mt-1.5 text-sm leading-relaxed text-foreground/85">
                   {blueprint.moatStrategy}
                 </p>
               </div>
@@ -304,113 +526,189 @@ export function BlueprintSandboxView({
         </Card>
 
         {/* Interactive Localized Unit Economics Sandbox */}
-        <Card className="border-zinc-200 shadow-none lg:col-span-5">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <div>
-              <CardTitle className="text-sm font-semibold text-zinc-950">
-                Localized Unit Economics Sandbox ({displayCurrency})
-              </CardTitle>
-              <p className="text-xs text-zinc-500">
-                Benchmarked vs. scraped median ({fmt(scrapedMedianPriceUsd)})
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={resetDefaults}
-              className="h-7 gap-1 border-zinc-200 px-2 text-[11px]"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>Reset</span>
-            </Button>
+        <Card id="margin-sandbox-card" className="shadow-none lg:col-span-5">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-semibold text-foreground">
+              Localized Unit Economics Sandbox ({displayCurrency})
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Benchmarked vs. scraped median ({fmt(scrapedMedianPriceUsd)})
+            </CardDescription>
+            <CardAction className="flex items-center gap-1.5">
+              <DataIntegrityBadge
+                dataType="estimated"
+                confidence="medium"
+                onClick={() =>
+                  onInspectProvenance({
+                    title: "Unit Economics Sandbox Formulas",
+                    subtitle: `${regionPresets[regionPreset].label} · ${
+                      activeChannelSpec?.label ?? "Custom Fee"
+                    }`,
+                    provenance: {
+                      dataType: "estimated",
+                      confidence: "medium",
+                      methodology:
+                        "exVatPrice = targetPrice / (1 + vatRate); netRealizedExVat = exVatPrice * (1 - returnOrChurnRate); contributionMargin = netRealizedExVat - (cogs + fulfillmentOrPaymentFee + cac); breakEvenUnits = ceil(fixedMonthlyOverhead / contributionMargin).",
+                      sourceUrls: [],
+                      quotes: [],
+                    },
+                  })
+                }
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={!isDirty}
+                onClick={resetDefaults}
+                className="h-7 gap-1 px-2 text-[11px]"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Reset</span>
+              </Button>
+            </CardAction>
           </CardHeader>
 
           <CardContent className="space-y-4">
             {/* Region & Channel Presets */}
-            <div className="space-y-2">
-              <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                Region VAT &amp; Return Preset
+            <div className="space-y-2.5">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Region VAT &amp; {isPhysical ? "Return" : "Churn"} Preset
               </div>
-              <div
-                role="group"
-                aria-label="Region VAT and return presets"
-                className="flex flex-wrap gap-1.5"
-              >
-                {(Object.keys(REGION_PRESETS) as RegionPresetId[]).map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={regionPreset === id}
-                    onClick={() => applyRegionPreset(id)}
-                    className={`min-h-[32px] rounded border px-2.5 py-1 text-[11px] font-medium transition-colors sm:min-h-[26px] sm:px-2 ${
-                      regionPreset === id
-                        ? "border-blue-600 bg-blue-600 text-white"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100"
-                    }`}
-                  >
-                    {REGION_PRESETS[id].label}
-                  </button>
-                ))}
+              <div className="overflow-x-auto pb-0.5">
+                <ToggleGroup
+                  multiple={false}
+                  aria-label="Region VAT and return presets"
+                  value={[regionPreset]}
+                  onValueChange={(next) => {
+                    const picked = next[0] as RegionPresetId | undefined;
+                    if (picked) applyRegionPreset(picked);
+                  }}
+                >
+                  {(Object.keys(regionPresets) as RegionPresetId[]).map((id) => (
+                    <ToggleGroupItem
+                      key={id}
+                      value={id}
+                      size="xs"
+                      className="min-h-[36px] px-2.5 text-[11px] font-medium text-muted-foreground hover:bg-background/60 hover:text-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:shadow-xs sm:min-h-[28px]"
+                    >
+                      {regionPresets[id].label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
               </div>
 
-              <div className="pt-1 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                Channel Fee Preset
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Channel Fee Preset
+                </span>
+                {channelPreset === "CUSTOM" ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Badge
+                      variant="outline"
+                      className="h-5 border-accent-foreground/25 bg-accent/60 px-1.5 text-[11px] text-accent-foreground"
+                    >
+                      Custom override
+                    </Badge>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setChannelPreset(lastPresetId)}
+                      className="h-5 px-1.5 text-[11px] text-accent-foreground"
+                    >
+                      Revert
+                    </Button>
+                  </span>
+                ) : activeChannelSpec ? (
+                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {activeChannelSpec.feePct}% + {fmt(activeChannelSpec.flatFeeUsd)}
+                  </span>
+                ) : null}
               </div>
-              <div
-                role="group"
-                aria-label="Channel fee presets"
-                className="flex flex-wrap gap-1.5"
-              >
-                {(Object.keys(CHANNEL_PRESETS) as ChannelPresetId[]).map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={channelPreset === id}
-                    onClick={() => applyChannelPreset(id)}
-                    className={`min-h-[32px] rounded border px-2.5 py-1 text-[11px] font-medium transition-colors sm:min-h-[26px] sm:px-2 ${
-                      channelPreset === id
-                        ? "border-zinc-900 bg-zinc-900 text-white"
-                        : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
-                    }`}
-                  >
-                    {CHANNEL_PRESETS[id].label}
-                  </button>
-                ))}
+
+              <div className="overflow-x-auto pb-0.5">
+                <ToggleGroup
+                  multiple={false}
+                  aria-label="Channel fee presets"
+                  value={channelPreset === "CUSTOM" ? [] : [channelPreset]}
+                  onValueChange={(next) => {
+                    const picked = next[0] as ChannelPresetId | undefined;
+                    if (picked) applyChannelPreset(picked);
+                  }}
+                >
+                  {Object.keys(channelPresets).map((id) => (
+                    <ToggleGroupItem
+                      key={id}
+                      value={id}
+                      size="xs"
+                      className="min-h-[36px] px-2.5 text-[11px] font-medium text-muted-foreground hover:bg-background/60 hover:text-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:shadow-xs sm:min-h-[28px]"
+                    >
+                      {channelPresets[id].label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
               </div>
             </div>
 
             {/* Live Output Strip */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-md border border-zinc-200 bg-zinc-50 p-3">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                  Net Contribution / Unit
+            <div aria-live="polite" className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-md border border-border bg-muted/50 p-3">
+                <div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <span>Net Contribution / Unit</span>
+                  {metrics.contributionMargin < 0 ? (
+                    <Badge
+                      variant="outline"
+                      className="h-4 border-destructive/30 bg-destructive/10 px-1 text-[10px] text-destructive"
+                    >
+                      Loss
+                    </Badge>
+                  ) : null}
                 </div>
                 <div
                   className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
                     metrics.contributionMargin >= 0
-                      ? "text-zinc-950"
-                      : "text-red-600"
+                      ? "text-foreground"
+                      : "text-destructive"
                   }`}
                 >
                   {fmt(metrics.contributionMargin)}
                 </div>
-                <div className="text-[11px] font-mono text-zinc-500 tabular-nums">
-                  {metrics.netMarginPercent.toFixed(1)}% net ·{" "}
-                  {metrics.grossMarginPercent.toFixed(1)}% pre-CAC
+                <div className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+                  <span>
+                    {metrics.netMarginPercent.toFixed(1)}% net ·{" "}
+                    {metrics.grossMarginPercent.toFixed(1)}% pre-CAC
+                  </span>
+                  <Tooltip>
+                    <TooltipTrigger
+                      aria-label="What is pre-CAC margin?"
+                      className="inline-flex text-muted-foreground/80 hover:text-foreground"
+                    >
+                      <Info className="h-3 w-3" aria-hidden="true" />
+                    </TooltipTrigger>
+                    <TooltipContent className="text-xs">
+                      Gross unit margin after VAT, returns, COGS, and channel fees—before customer acquisition cost
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
 
-              <div className="rounded-md border border-zinc-200 bg-zinc-50 p-3">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="rounded-md border border-border bg-muted/50 p-3">
+                <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Break-Even Volume
                 </div>
-                <div className="mt-1 font-mono text-lg font-semibold text-zinc-950 tabular-nums">
+                <div
+                  className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
+                    metrics.breakEvenUnits !== null
+                      ? "text-foreground"
+                      : "text-destructive"
+                  }`}
+                >
                   {metrics.breakEvenUnits !== null
                     ? `${metrics.breakEvenUnits.toLocaleString()} / mo`
                     : "Unprofitable"}
                 </div>
-                <div className="text-[11px] font-mono text-zinc-500 tabular-nums">
+                <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
                   Ex-VAT rev: {fmt(metrics.exVatPrice)}
                 </div>
               </div>
@@ -420,11 +718,22 @@ export function BlueprintSandboxView({
 
             {/* Sliders & Inputs (synchronized to active displayCurrency) */}
             <div className="space-y-3 text-xs">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="sb-price" className="text-xs text-zinc-700">
-                    Gross Retail Price ({displayCurrency})
-                  </Label>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="sb-price" className="text-xs text-foreground">
+                      Gross Retail Price ({displayCurrency})
+                    </Label>
+                    {scrapedMedianPriceUsd > 0 ? (
+                      <Badge
+                        variant="outline"
+                        className="h-5 font-mono text-[11px] font-normal text-muted-foreground tabular-nums"
+                      >
+                        {metrics.priceDeltaPct >= 0 ? "+" : ""}
+                        {metrics.priceDeltaPct.toFixed(0)}% vs. median
+                      </Badge>
+                    ) : null}
+                  </div>
                   <Input
                     id="sb-price"
                     type="number"
@@ -441,18 +750,22 @@ export function BlueprintSandboxView({
                     }}
                     onBlur={() => {
                       const parsed = Number(priceDraft);
-                      if (priceDraft !== null && (priceDraft === "" || Number.isNaN(parsed) || parsed <= 0)) {
+                      if (
+                        priceDraft !== null &&
+                        (priceDraft === "" || Number.isNaN(parsed) || parsed <= 0)
+                      ) {
                         setTargetPriceUsd(Math.max(1, targetPriceUsd));
                       }
                       setPriceDraft(null);
                     }}
-                    className="h-8 w-24 border-zinc-200 text-right font-mono text-xs tabular-nums"
+                    className="h-8 w-24 text-right font-mono text-xs tabular-nums"
                   />
                 </div>
                 <Slider
                   aria-label={`Gross Retail Price in ${displayCurrency}`}
-                  min={Math.max(5, Math.round(convertUsdToActive(scrapedMedianPriceUsd * 0.4)))}
-                  max={Math.max(50, Math.round(convertUsdToActive(scrapedMedianPriceUsd * 2.5)))}
+                  aria-valuetext={fmt(targetPriceUsd)}
+                  min={sliderMin}
+                  max={sliderMax}
                   step={1}
                   value={[Math.round(convertUsdToActive(targetPriceUsd))]}
                   onValueChange={(vals) => {
@@ -463,118 +776,139 @@ export function BlueprintSandboxView({
                     }
                   }}
                 />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => {
+                      setPriceDraft(null);
+                      setTargetPriceUsd(blueprint.recommendedPriceUsd);
+                    }}
+                    className="h-6 px-1.5 text-[11px] text-accent-foreground"
+                  >
+                    Use Recommended ({fmt(blueprint.recommendedPriceUsd)})
+                  </Button>
+                  {scrapedMedianPriceUsd > 0 ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        setPriceDraft(null);
+                        setTargetPriceUsd(scrapedMedianPriceUsd);
+                      }}
+                      className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                    >
+                      Match Median ({fmt(scrapedMedianPriceUsd)})
+                    </Button>
+                  ) : null}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label htmlFor="sb-vat" className="text-[11px] text-zinc-600">
+                  <Label htmlFor="sb-vat" className="text-[11px] text-muted-foreground">
                     VAT Rate (%)
                   </Label>
-                  <Input
+                  <DraftNumberInput
                     id="sb-vat"
-                    type="number"
                     min={0}
                     max={35}
                     step={1}
                     value={vatRatePct}
-                    onChange={(e) =>
-                      setVatRatePct(Math.min(35, Math.max(0, Number(e.target.value) || 0)))
-                    }
-                    className="h-8 border-zinc-200 font-mono text-xs tabular-nums"
+                    onCommit={setVatRatePct}
+                    className="h-8 font-mono text-xs tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="sb-return" className="text-[11px] text-zinc-600">
-                    {productType === "physical" ? "Return / COD (%)" : "Churn (%)"}
+                  <Label htmlFor="sb-return" className="text-[11px] text-muted-foreground">
+                    {isPhysical ? "Return / COD (%)" : "Monthly Churn (%)"}
                   </Label>
-                  <Input
+                  <DraftNumberInput
                     id="sb-return"
-                    type="number"
                     min={0}
                     max={50}
                     step={0.5}
                     value={returnRatePct}
-                    onChange={(e) =>
-                      setReturnRatePct(
-                        Math.min(100, Math.max(0, Number(e.target.value) || 0))
-                      )
-                    }
-                    className="h-8 border-zinc-200 font-mono text-xs tabular-nums"
+                    onCommit={setReturnRatePct}
+                    className="h-8 font-mono text-xs tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="sb-cogs" className="text-[11px] text-zinc-600">
-                    {productType === "physical"
+                  <Label htmlFor="sb-cogs" className="text-[11px] text-muted-foreground">
+                    {isPhysical
                       ? `COGS (${displayCurrency})`
                       : `Infra / API (${displayCurrency})`}
                   </Label>
-                  <Input
+                  <DraftNumberInput
                     id="sb-cogs"
-                    type="number"
                     min={0}
                     step={0.5}
                     value={toActiveRounded(cogsUsd, 2)}
-                    onChange={(e) =>
-                      setCogsUsd(
-                        Math.max(0, convertActiveToUsd(Number(e.target.value) || 0))
-                      )
-                    }
-                    className="h-8 border-zinc-200 font-mono text-xs tabular-nums"
+                    onCommit={(val) => setCogsUsd(convertActiveToUsd(val))}
+                    className="h-8 font-mono text-xs tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="sb-fee" className="text-[11px] text-zinc-600">
-                    Fulfillment + Fee ({displayCurrency})
+                  <Label htmlFor="sb-fee" className="text-[11px] text-muted-foreground">
+                    {isPhysical
+                      ? `Fulfillment + Fee (${displayCurrency})`
+                      : `Payment / Platform Fee (${displayCurrency})`}
                   </Label>
-                  <Input
+                  <DraftNumberInput
                     id="sb-fee"
-                    type="number"
                     min={0}
                     step={0.5}
                     value={toActiveRounded(effectiveFulfillmentFeeUsd, 2)}
-                    onChange={(e) => {
+                    onCommit={(val) => {
                       setChannelPreset("CUSTOM");
-                      setCustomFulfillmentFeeUsd(
-                        Math.max(0, convertActiveToUsd(Number(e.target.value) || 0))
-                      );
+                      setCustomFulfillmentFeeUsd(convertActiveToUsd(val));
                     }}
-                    className="h-8 border-zinc-200 font-mono text-xs tabular-nums"
+                    className="h-8 font-mono text-xs tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="sb-cac" className="text-[11px] text-zinc-600">
-                    Blended CAC ({displayCurrency})
+                  <Label
+                    htmlFor="sb-cac"
+                    className="flex items-center gap-1 text-[11px] text-muted-foreground"
+                  >
+                    <span>Blended CAC ({displayCurrency})</span>
+                    <Tooltip>
+                      <TooltipTrigger
+                        aria-label="What is Blended CAC?"
+                        className="inline-flex text-muted-foreground/80 hover:text-foreground"
+                      >
+                        <Info className="h-3 w-3" aria-hidden="true" />
+                      </TooltipTrigger>
+                      <TooltipContent className="text-xs">
+                        Blended Customer Acquisition Cost across paid ads and organic channels
+                      </TooltipContent>
+                    </Tooltip>
                   </Label>
-                  <Input
+                  <DraftNumberInput
                     id="sb-cac"
-                    type="number"
                     min={0}
                     step={1}
                     value={toActiveRounded(cacUsd, 2)}
-                    onChange={(e) =>
-                      setCacUsd(
-                        Math.max(0, convertActiveToUsd(Number(e.target.value) || 0))
-                      )
-                    }
-                    className="h-8 border-zinc-200 font-mono text-xs tabular-nums"
+                    onCommit={(val) => setCacUsd(convertActiveToUsd(val))}
+                    className="h-8 font-mono text-xs tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="sb-overhead" className="text-[11px] text-zinc-600">
-                    Fixed Overhead ({displayCurrency})
+                  <Label
+                    htmlFor="sb-overhead"
+                    className="text-[11px] text-muted-foreground"
+                  >
+                    Monthly Fixed Overhead ({displayCurrency})
                   </Label>
-                  <Input
+                  <DraftNumberInput
                     id="sb-overhead"
-                    type="number"
                     min={0}
                     step={250}
                     value={toActiveRounded(fixedOverheadUsd, 0)}
-                    onChange={(e) =>
-                      setFixedOverheadUsd(
-                        Math.max(0, convertActiveToUsd(Number(e.target.value) || 0))
-                      )
-                    }
-                    className="h-8 border-zinc-200 font-mono text-xs tabular-nums"
+                    onCommit={(val) => setFixedOverheadUsd(convertActiveToUsd(val))}
+                    className="h-8 font-mono text-xs tabular-nums"
                   />
                 </div>
               </div>
@@ -584,46 +918,73 @@ export function BlueprintSandboxView({
 
             {/* Volume Sensitivity Table */}
             <div className="space-y-1.5">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Monthly Operating Profit Sensitivity ({displayCurrency})
               </div>
-              <div className="overflow-hidden rounded-md border border-zinc-200">
-                <table className="w-full border-collapse text-left font-mono text-[11px] tabular-nums">
-                  <thead>
-                    <tr className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
-                      <th className="px-2.5 py-1.5 font-medium">Units / Mo</th>
-                      <th className="px-2.5 py-1.5 text-right font-medium">Ex-VAT Rev</th>
-                      <th className="px-2.5 py-1.5 text-right font-medium">Net Profit</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {volumes.map((qty) => {
+              <div className="overflow-hidden rounded-md border border-border">
+                <Table className="font-mono text-[11px] tabular-nums">
+                  <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="h-8 px-2.5 py-1.5 font-medium text-muted-foreground">
+                        {isPhysical ? "Units / Mo" : "Subscribers / Mo"}
+                      </TableHead>
+                      <TableHead className="h-8 px-2.5 py-1.5 text-right font-medium text-muted-foreground">
+                        Ex-VAT Rev
+                      </TableHead>
+                      <TableHead className="h-8 px-2.5 py-1.5 text-right font-medium text-muted-foreground">
+                        Margin %
+                      </TableHead>
+                      <TableHead className="h-8 px-2.5 py-1.5 text-right font-medium text-muted-foreground">
+                        Net Profit
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sensitivityRows.map(({ qty, isBreakEven }) => {
                       const exVatRev = qty * metrics.exVatPrice;
                       const netProfit =
                         qty * metrics.contributionMargin - fixedOverheadUsd;
+                      const opMarginPct =
+                        exVatRev > 0 ? (netProfit / exVatRev) * 100 : 0;
                       return (
-                        <tr key={qty}>
-                          <td className="px-2.5 py-1.5 text-zinc-700">
-                            {qty.toLocaleString()}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-right text-zinc-700">
+                        <TableRow
+                          key={qty}
+                          className={isBreakEven ? "bg-accent/50" : undefined}
+                        >
+                          <TableCell className="px-2.5 py-1.5 text-foreground/85">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>{qty.toLocaleString()}</span>
+                              {isBreakEven ? (
+                                <Badge
+                                  variant="outline"
+                                  className="h-4 border-accent-foreground/25 bg-accent px-1 font-sans text-[10px] text-accent-foreground"
+                                >
+                                  Break-even
+                                </Badge>
+                              ) : null}
+                            </span>
+                          </TableCell>
+                          <TableCell className="px-2.5 py-1.5 text-right text-foreground/85">
                             {fmt(exVatRev, true)}
-                          </td>
-                          <td
+                          </TableCell>
+                          <TableCell className="px-2.5 py-1.5 text-right text-muted-foreground">
+                            {opMarginPct.toFixed(1)}%
+                          </TableCell>
+                          <TableCell
                             className={`px-2.5 py-1.5 text-right font-semibold ${
-                              netProfit >= 0 ? "text-zinc-950" : "text-red-600"
+                              netProfit >= 0 ? "text-foreground" : "text-destructive"
                             }`}
                           >
                             {fmt(netProfit, true)}
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
-              <p className="text-[11px] leading-snug text-zinc-500">
-                {REGION_PRESETS[regionPreset].note}
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                {regionPresets[regionPreset].note}
               </p>
             </div>
           </CardContent>
