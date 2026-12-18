@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { DataIntegrityBadge } from "@/components/DataIntegrityBadge";
+import { safeExternalHref } from "@/lib/utils";
 import type { ProvenanceTarget } from "@/components/ProvenanceSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -498,9 +499,9 @@ export function ProductsTableView({
                     nativeButton={false}
                     render={
                       <a
-                        href={item.metaAdLibraryUrl}
+                        href={safeExternalHref(item.metaAdLibraryUrl)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                       />
                     }
                     title="Inspect active campaigns in Meta Ad Library"
@@ -530,9 +531,9 @@ export function ProductsTableView({
                   nativeButton={false}
                   render={
                     <a
-                      href={item.url}
+                      href={safeExternalHref(item.url)}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                     />
                   }
                   title="Open listing URL"
@@ -888,9 +889,9 @@ export function ProductsTableView({
                           nativeButton={false}
                           render={
                             <a
-                              href={item.metaAdLibraryUrl}
+                              href={safeExternalHref(item.metaAdLibraryUrl)}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                             />
                           }
                           className="h-9 gap-1 border-accent-foreground/20 bg-accent/60 px-2.5 text-[11px] font-medium text-accent-foreground"
@@ -904,7 +905,7 @@ export function ProductsTableView({
                         size="sm"
                         nativeButton={false}
                         render={
-                          <a href={item.url} target="_blank" rel="noreferrer" />
+                          <a href={safeExternalHref(item.url)} target="_blank" rel="noopener noreferrer" />
                         }
                         className="h-9 gap-1 px-2.5 text-[11px]"
                       >

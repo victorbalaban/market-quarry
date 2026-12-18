@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { safeExternalHref } from "@/lib/utils";
 import {
   AlertCircle,
   Check,
@@ -193,7 +194,7 @@ function VocThemeCard({
                     ) : null}
                   </span>
                   <a
-                    href={q.url}
+                    href={safeExternalHref(q.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Source quote by ${q.author} on ${q.platform} (opens in new tab)`}
@@ -266,24 +267,27 @@ export function VocSocialView({
     return { criticalHighCount, totalMentions, totalEngagement };
   }, [painPoints, socialSignals]);
 
-  const matchesVocFilter = (item: PainPointItem) => {
-    if (severityFilter !== "all" && item.severity !== severityFilter) {
-      return false;
-    }
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    const haystack = `${item.theme} ${item.summary} ${item.quotes.map((qt) => `${qt.quote} ${qt.author}`).join(" ")}`.toLowerCase();
-    return haystack.includes(q);
-  };
+  const matchesVocFilter = useCallback(
+    (item: PainPointItem) => {
+      if (severityFilter !== "all" && item.severity !== severityFilter) {
+        return false;
+      }
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      const haystack = `${item.theme} ${item.summary} ${item.quotes.map((qt) => `${qt.quote} ${qt.author}`).join(" ")}`.toLowerCase();
+      return haystack.includes(q);
+    },
+    [search, severityFilter]
+  );
 
   const rankedPains = useMemo(
     () => allPains.filter(matchesVocFilter),
-    [allPains, search, severityFilter]
+    [allPains, matchesVocFilter]
   );
 
   const featureRequests = useMemo(
     () => allFeatures.filter(matchesVocFilter),
-    [allFeatures, search, severityFilter]
+    [allFeatures, matchesVocFilter]
   );
 
   const platformCounts = useMemo(() => {
@@ -822,7 +826,7 @@ export function VocSocialView({
                       nativeButton={false}
                       render={
                         <a
-                          href={sig.url}
+                          href={safeExternalHref(sig.url)}
                           target="_blank"
                           rel="noopener noreferrer"
                         />

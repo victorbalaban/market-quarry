@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
 import type { Provenance } from "@/lib/schema";
+import { safeExternalHref } from "@/lib/utils";
 
 export interface ProvenanceTarget {
   title: string;
@@ -111,9 +112,9 @@ export function ProvenanceSheet({ target, onOpenChange }: ProvenanceSheetProps) 
                     {target.provenance.sourceUrls.map((url) => (
                       <li key={url}>
                         <a
-                          href={url}
+                          href={safeExternalHref(url)}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           title={url}
                           className="flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-zinc-50/70 px-3 py-2 font-mono text-[11px] text-zinc-700 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-blue-700"
                         >
@@ -150,9 +151,9 @@ export function ProvenanceSheet({ target, onOpenChange }: ProvenanceSheetProps) 
                               {q.author} · {q.platform}
                             </span>
                             <a
-                              href={q.url}
+                              href={safeExternalHref(q.url)}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-blue-600 hover:underline"
                             >
                               <span>Source</span>

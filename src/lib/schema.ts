@@ -3,6 +3,18 @@ import { z } from "zod";
 export const ProductTypeSchema = z.enum(["physical", "digital_saas"]);
 export type ProductType = z.infer<typeof ProductTypeSchema>;
 
+export const HttpUrlSchema = z
+  .string()
+  .url()
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "URL must use http or https protocol");
+
 export const RegionCodeSchema = z.enum(["RO", "EU", "US"]);
 export type RegionCode = z.infer<typeof RegionCodeSchema>;
 
@@ -58,7 +70,7 @@ export const QuoteEvidenceSchema = z.object({
   quote: z.string().min(1),
   author: z.string().min(1),
   platform: z.enum(["youtube", "reddit", "tiktok", "amazon", "g2", "web"]),
-  url: z.string().url(),
+  url: HttpUrlSchema,
   sentiment: z.enum(["negative", "mixed", "positive"]).default("negative"),
   publishedAt: z.string().optional(),
 });
@@ -67,7 +79,7 @@ export type QuoteEvidence = z.infer<typeof QuoteEvidenceSchema>;
 export const ProvenanceSchema = z.object({
   dataType: DataTypeSchema,
   confidence: ConfidenceSchema,
-  sourceUrls: z.array(z.string().url()).default([]),
+  sourceUrls: z.array(HttpUrlSchema).default([]),
   quotes: z.array(QuoteEvidenceSchema).default([]),
   formula: z.string().optional(),
   methodology: z.string().min(1),
@@ -106,7 +118,7 @@ export const ProductItemSchema = z.object({
   title: z.string().min(1),
   brand: z.string().min(1),
   platform: ProductPlatformSchema,
-  url: z.string().url(),
+  url: HttpUrlSchema,
   price: z.number().nonnegative(),
   currency: z.string().default("USD"),
   nativePrice: z.number().nonnegative().optional(),
@@ -124,7 +136,7 @@ export const ProductItemSchema = z.object({
   grossPriceEur: z.number().nonnegative().optional(),
   trackingPixels: z.array(z.string()).default([]),
   shippingSignals: ShippingSignalsSchema.optional(),
-  metaAdLibraryUrl: z.string().url().nullable().optional(),
+  metaAdLibraryUrl: HttpUrlSchema.nullable().optional(),
   rating: z.number().min(0).max(5).nullable(),
   reviewCount: z.number().int().nonnegative(),
   reviewVelocityMonthly: z.number().nonnegative().nullable(),
@@ -165,7 +177,7 @@ export const ScatterPointSchema = z.object({
   grossPriceEur: z.number().optional(),
   rating: z.number().nullable(),
   reviewCount: z.number().int().nonnegative(),
-  url: z.string().url(),
+  url: HttpUrlSchema,
   opportunityZone: z.enum([
     "premium_under_served",
     "value_leader",
@@ -285,7 +297,7 @@ export const SocialSignalItemSchema = z.object({
   platform: z.enum(["youtube", "reddit", "tiktok"]),
   title: z.string().min(1),
   author: z.string().min(1),
-  url: z.string().url(),
+  url: HttpUrlSchema,
   engagementCount: z.number().int().nonnegative(),
   commentCount: z.number().int().nonnegative(),
   publishedAt: z.string(),

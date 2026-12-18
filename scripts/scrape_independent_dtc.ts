@@ -10,11 +10,14 @@ import { loadFxRatesToUsd, parseLocalizedPrice } from "./lib/currency";
 import { fingerprintStorefront } from "./lib/fingerprint";
 import { dismissGdprConsent } from "./lib/gdpr-dismiss";
 import {
+  assertSafePublicUrlWithDns,
   detectAntiBotOrCaptcha,
   detectProductType,
   ensureRunRawDir,
+  installPlaywrightSsrfGuard,
   parseFlagArgs,
   parseRegionsList,
+  sanitizeUntrustedText,
   slugifyQuery,
   writeJsonPretty,
 } from "./lib/run-utils";
@@ -186,7 +189,11 @@ async function tryTier2ShopifyAndMeta(
       const handleMatch = parsedUrl.pathname.match(/\/products\/([^/?#]+)/);
       if (handleMatch) {
         const jsonUrl = `${parsedUrl.origin}/products/${handleMatch[1]}.json`;
-        const res = await fetch(jsonUrl, { signal: AbortSignal.timeout(4000) });
+        await assertSafePublicUrlWithDns(jsonUrl);
+        const res = await fetch(jsonUrl, {
+          signal: AbortSignal.timeout(4000),
+          redirect: "manual",
+        });
         if (res.ok) {
           const data = (await res.json()) as {
             product?: {
@@ -472,8 +479,8 @@ export async function scrapeIndependentDtcFromCandidates(params: {
 
           items.push({
             id: `prod_dtc_${regionCode.toLowerCase()}_${slugifyQuery(hostBrand).slice(0, 14)}_${i}_${prodIdx}`,
-            title: extracted.title.slice(0, 160),
-            brand: cleanBrand,
+            title: sanitizeUntrustedText(extracted.title, 160),
+            brand: sanitizeUntrustedText(cleanBrand, 80),
             platform: params.productType === "physical" ? "shopify_dtc" : "direct_saas",
             url: candidate.url,
             price: norm.priceUsd,
@@ -580,6 +587,7 @@ async function main() {
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       viewport: { width: 1280, height: 800 },
     });
+    await installPlaywrightSsrfGuard(context);
     const discovery = await discoverIndependentStorefronts({
       context,
       query,

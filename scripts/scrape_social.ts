@@ -5,10 +5,12 @@ import {
   detectProductType,
   detectRegion,
   ensureRunRawDir,
+  isPublicHttpUrl,
   parseFlagArgs,
   parseRegionsList,
   recordRunStage,
   safeFetchText,
+  sanitizeUntrustedText,
   slugifyQuery,
   writeJsonPretty,
   type MarketRegion,
@@ -72,9 +74,17 @@ async function fetchRedditViaSearchFallback(
       const u = href.match(/uddg=([^&]+)/);
       if (u) href = decodeURIComponent(u[1]);
     }
-    if (!href.includes("reddit.com/r/")) continue;
-    const title = m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    const snippet = (m[3] || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    if (!isPublicHttpUrl(href)) continue;
+    let parsedHost = "";
+    try {
+      parsedHost = new URL(href).hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!(parsedHost === "reddit.com" || parsedHost.endsWith(".reddit.com"))) continue;
+    if (!href.includes("/r/")) continue;
+    const title = sanitizeUntrustedText(m[2].replace(/<[^>]+>/g, ""), 200);
+    const snippet = sanitizeUntrustedText((m[3] || "").replace(/<[^>]+>/g, ""), 320);
     const subMatch = href.match(/reddit\.com\/r\/([^/]+)/);
     const subLabel = subMatch ? `r/${subMatch[1]}` : "reddit";
     const today = new Date().toISOString().slice(0, 10);
@@ -164,8 +174,8 @@ async function fetchRedditSignals(
       const post = topPosts[i];
       const permalink = String(post.permalink);
       const threadUrl = `https://www.reddit.com${permalink}`;
-      const title = String(post.title);
-      const author = `u/${String(post.author || "redditor")}`;
+      const title = sanitizeUntrustedText(String(post.title), 200);
+      const author = `u/${sanitizeUntrustedText(String(post.author || "redditor"), 60)}`;
       const score = Number(post.score || 0);
       const numComments = Number(post.num_comments || 0);
       const createdUtc = Number(post.created_utc || 0);
@@ -194,8 +204,8 @@ async function fetchRedditSignals(
                 continue;
               }
               const q: QuoteEvidence = {
-                quote: body.slice(0, 280),
-                author: `u/${String(cData.author || "commenter")}`,
+                quote: sanitizeUntrustedText(body, 280),
+                author: `u/${sanitizeUntrustedText(String(cData.author || "commenter"), 60)}`,
                 platform: "reddit",
                 url: threadUrl,
                 sentiment: /issue|problem|hate|broken|leak|slow|expensive|fail|worst/i.test(
@@ -319,8 +329,8 @@ async function fetchYouTubeSignals(query: string): Promise<{
           v.url && String(v.url).startsWith("http")
             ? String(v.url)
             : `https://www.youtube.com/watch?v=${v.id}`;
-        const title = String(v.title || "YouTube Review");
-        const author = String(v.uploader || v.channel || "YouTube Creator");
+        const title = sanitizeUntrustedText(String(v.title || "YouTube Review"), 200);
+        const author = sanitizeUntrustedText(String(v.uploader || v.channel || "YouTube Creator"), 80);
         return {
           id: `soc_yt_${i}_${String(v.id || i)}`,
           platform: "youtube",
@@ -332,7 +342,7 @@ async function fetchYouTubeSignals(query: string): Promise<{
           publishedAt: v.upload_date
             ? `${String(v.upload_date).slice(0, 4)}-${String(v.upload_date).slice(4, 6)}-${String(v.upload_date).slice(6, 8)}`
             : new Date().toISOString().slice(0, 10),
-          summary: String(v.description || title).slice(0, 240),
+          summary: sanitizeUntrustedText(String(v.description || title), 240),
           keyHooks: [title],
           quotes: [],
           dataType: "verified",
@@ -406,16 +416,22 @@ async function fetchYouTubeSignals(query: string): Promise<{
         const vr = entry?.videoRenderer;
         if (!vr || !vr.videoId) continue;
         const videoUrl = `https://www.youtube.com/watch?v=${vr.videoId}`;
-        const title =
+        const title = sanitizeUntrustedText(
           vr.title?.runs?.map((r: { text: string }) => r.text).join("") ||
-          "YouTube Video";
-        const author =
-          vr.ownerText?.runs?.[0]?.text || "YouTube Creator";
+          "YouTube Video",
+          200
+        );
+        const author = sanitizeUntrustedText(
+          vr.ownerText?.runs?.[0]?.text || "YouTube Creator",
+          80
+        );
         const viewText = vr.viewCountText?.simpleText || "0";
-        const snippet =
+        const snippet = sanitizeUntrustedText(
           vr.detailedMetadataSnippets?.[0]?.snippetText?.runs
             ?.map((r: { text: string }) => r.text)
-            .join("") || title;
+            .join("") || title,
+          240
+        );
 
         signals.push({
           id: `soc_yt_${signals.length}_${vr.videoId}`,

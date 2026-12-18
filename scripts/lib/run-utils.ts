@@ -1,5 +1,8 @@
+import dns from "node:dns/promises";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
+import type { BrowserContext } from "playwright";
 import type { ProductType, RegionCode, RunStage } from "../../src/lib/schema";
 import { initializeOrUpdateRunProgress } from "../../src/db/repository";
 
@@ -137,8 +140,27 @@ export function detectProductType(
   return matchesDigital ? "digital_saas" : "physical";
 }
 
+const RUN_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export function validateRunId(runId: string): string {
+  if (!RUN_ID_PATTERN.test(runId)) {
+    throw new Error(`Invalid runId format: ${runId}`);
+  }
+  return runId;
+}
+
+export function resolveRunDir(runId: string): string {
+  const safeId = validateRunId(runId);
+  const runsRoot = path.resolve(process.cwd(), "data", "runs");
+  const candidate = path.resolve(runsRoot, safeId);
+  if (!candidate.startsWith(`${runsRoot}${path.sep}`)) {
+    throw new Error(`runId escapes runs directory: ${runId}`);
+  }
+  return candidate;
+}
+
 export function ensureRunRawDir(runId: string): string {
-  const rawDir = path.join(process.cwd(), "data", "runs", runId, "raw");
+  const rawDir = path.join(resolveRunDir(runId), "raw");
   if (!fs.existsSync(rawDir)) {
     fs.mkdirSync(rawDir, { recursive: true });
   }
@@ -206,6 +228,119 @@ export function detectAntiBotOrCaptcha(text: string): boolean {
   );
 }
 
+export function isPrivateOrLocalIp(ip: string): boolean {
+  const normalized = ip.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!normalized) return true;
+
+  // Unwrap IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
+  if (normalized.startsWith("::ffff:")) {
+    const v4 = normalized.slice("::ffff:".length);
+    if (net.isIPv4(v4)) return isPrivateOrLocalIp(v4);
+  }
+
+  if (net.isIPv4(normalized)) {
+    const parts = normalized.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+
+  if (net.isIPv6(normalized)) {
+    if (normalized === "::" || normalized === "::1") return true;
+    if (normalized.startsWith("fe80:") || normalized.startsWith("fc") || normalized.startsWith("fd")) {
+      return true;
+    }
+    return false;
+  }
+
+  return false;
+}
+
+export function isPrivateOrLocalHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (net.isIP(host)) {
+    return isPrivateOrLocalIp(host);
+  }
+  return false;
+}
+
+export function isPublicHttpUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    return !isPrivateOrLocalHost(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export async function assertSafePublicUrlWithDns(rawUrl: string): Promise<URL> {
+  const u = new URL(rawUrl);
+  if (u.protocol !== "http:" && u.protocol !== "https:") {
+    throw new Error(`Disallowed URL protocol: ${u.protocol}`);
+  }
+  if (isPrivateOrLocalHost(u.hostname)) {
+    throw new Error(`Blocked private/local host: ${u.hostname}`);
+  }
+  if (!net.isIP(u.hostname)) {
+    const records = await dns.lookup(u.hostname, { all: true });
+    if (records.length === 0 || records.some((r) => isPrivateOrLocalIp(r.address))) {
+      throw new Error(`Blocked private/local DNS resolution for host: ${u.hostname}`);
+    }
+  }
+  return u;
+}
+
+export async function installPlaywrightSsrfGuard(context: BrowserContext): Promise<void> {
+  await context.route("**/*", async (route) => {
+    const reqUrl = route.request().url();
+    try {
+      const u = new URL(reqUrl);
+      if (u.protocol === "http:" || u.protocol === "https:") {
+        if (isPrivateOrLocalHost(u.hostname)) {
+          await route.abort("blockedbyclient");
+          return;
+        }
+      } else if (u.protocol === "file:") {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      await route.continue();
+    } catch {
+      await route.abort("blockedbyclient");
+    }
+  });
+}
+
+/**
+ * Strips invisible/control characters, collapses whitespace, and caps length
+ * for untrusted scraped strings before they are stored or read by an LLM.
+ */
+export function sanitizeUntrustedText(value: string | null | undefined, maxLength = 500): string {
+  if (!value) return "";
+  return String(value)
+    // Remove ASCII control chars (except space) and zero-width / bidirectional override chars
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
 export async function safeFetchText(
   url: string,
   timeoutMs = 12000
@@ -213,20 +348,36 @@ export async function safeFetchText(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        Accept: "text/html,application/json;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-    });
+    let currentUrl = url;
+    let res: Response | null = null;
+    for (let hop = 0; hop < 4; hop++) {
+      await assertSafePublicUrlWithDns(currentUrl);
+      res = await fetch(currentUrl, {
+        signal: controller.signal,
+        redirect: "manual",
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          Accept: "text/html,application/json;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        if (!loc) break;
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+      break;
+    }
+    if (!res) {
+      return { ok: false, status: 0, text: "", blockedReason: "no_response" };
+    }
     const text = await res.text();
     if (res.status === 429) {
       return { ok: false, status: 429, text, blockedReason: "rate_limited_429" };
     }
-    if (res.status === 202 && url.includes("duckduckgo.com")) {
+    if (res.status === 202 && currentUrl.includes("duckduckgo.com")) {
       return { ok: false, status: 202, text: "", blockedReason: "ddg_challenge_202" };
     }
     if (res.status === 403 || res.status === 503) {

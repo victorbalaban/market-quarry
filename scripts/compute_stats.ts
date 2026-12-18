@@ -7,6 +7,7 @@ import {
   detectProductType,
   parseFlagArgs,
   recordRunStage,
+  resolveRunDir,
   writeJsonPretty,
 } from "./lib/run-utils";
 
@@ -33,7 +34,7 @@ async function main() {
   const inputPath =
     flags.input ||
     (runId
-      ? path.join(process.cwd(), "data", "runs", runId, "raw", "commerce_raw.json")
+      ? path.join(resolveRunDir(runId), "raw", "commerce_raw.json")
       : "");
 
   if (!inputPath || !fs.existsSync(inputPath)) {

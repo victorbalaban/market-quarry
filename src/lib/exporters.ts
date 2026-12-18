@@ -1,12 +1,26 @@
 import type { MarketRunPayload, ProductItem } from "./schema";
+import { safeExternalHref } from "./utils";
+
+const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return "";
-  const str = String(value);
+  let str = String(value);
+  if (typeof value === "string" && CSV_FORMULA_PREFIX.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\n\r]/.test(str)) {
     return `"${str.replaceAll('"', '""')}"`;
   }
   return str;
+}
+
+function sanitizeMdInline(value: string | null | undefined): string {
+  if (!value) return "";
+  return String(value)
+    .replace(/[\r\n]+/g, " ")
+    .replace(/([\\`*_{}[\]()#<>|])/g, "\\$1")
+    .trim();
 }
 
 export function productsToCsv(products: ProductItem[]): string {
@@ -95,10 +109,10 @@ export function runPayloadToMarkdown(run: MarketRunPayload): string {
   const featureRequests = run.painPoints.filter((p) => p.kind === "feature_request");
 
   const lines: string[] = [
-    `# MarketQuarry Report: ${run.query}`,
+    `# MarketQuarry Report: ${sanitizeMdInline(run.query)}`,
     ``,
-    `- **Run ID:** \`${run.id}\``,
-    `- **Slug:** \`${run.slug}\``,
+    `- **Run ID:** \`${sanitizeMdInline(run.id)}\``,
+    `- **Slug:** \`${sanitizeMdInline(run.slug)}\``,
     `- **Category:** ${run.productType === "physical" ? "Physical Product" : "Digital / SaaS"}`,
     `- **Generated:** ${run.completedAt ?? run.updatedAt}`,
     ``,
@@ -124,7 +138,7 @@ export function runPayloadToMarkdown(run: MarketRunPayload): string {
     `| --- | --- | --- | ---: | ---: | ---: | --- |`,
     ...run.products.map(
       (p) =>
-        `| ${p.title.replaceAll("|", "/")} | ${p.brand} | ${p.platform} | ${usd(p.price)} | ${p.rating !== null ? p.rating.toFixed(1) : "—"} | ${p.reviewCount.toLocaleString()} | ${p.url} |`
+        `| ${sanitizeMdInline(p.title)} | ${sanitizeMdInline(p.brand)} | ${p.platform} | ${usd(p.price)} | ${p.rating !== null ? p.rating.toFixed(1) : "—"} | ${p.reviewCount.toLocaleString()} | ${safeExternalHref(p.url) ?? "—"} |`
     ),
     ``,
     `## 3. Voice of Customer`,
@@ -132,21 +146,21 @@ export function runPayloadToMarkdown(run: MarketRunPayload): string {
     `### Ranked Buyer Pain Points`,
     ...painOnly.flatMap((pp) => [
       ``,
-      `#### #${pp.rank} ${pp.theme} (${pp.severity.toUpperCase()} · ${pp.sharePercent}% share · ${pp.mentionCount} mentions)`,
-      `${pp.summary}`,
-      ...pp.quotes.map((q) => `- "${q.quote}" — *${q.author}* (${q.platform}: ${q.url})`),
+      `#### #${pp.rank} ${sanitizeMdInline(pp.theme)} (${pp.severity.toUpperCase()} · ${pp.sharePercent}% share · ${pp.mentionCount} mentions)`,
+      `${sanitizeMdInline(pp.summary)}`,
+      ...pp.quotes.map((q) => `- "${sanitizeMdInline(q.quote)}" — *${sanitizeMdInline(q.author)}* (${q.platform}: ${safeExternalHref(q.url) ?? "—"})`),
     ]),
     ``,
     `### Unmet Feature Requests`,
     ...featureRequests.flatMap((fr) => [
-      `- **#${fr.rank} ${fr.theme}** (${fr.mentionCount} signals): ${fr.summary}`,
+      `- **#${fr.rank} ${sanitizeMdInline(fr.theme)}** (${fr.mentionCount} signals): ${sanitizeMdInline(fr.summary)}`,
     ]),
     ``,
     `## 4. Marketing & Sales Angles`,
     ``,
     `### Ad Hook Swipe File`,
     ...gtm.adHooks.map(
-      (h) => `- **${h.angleName}** (${h.channel}, ${h.format}): "${h.hookText}"`
+      (h) => `- **${sanitizeMdInline(h.angleName)}** (${h.channel}, ${h.format}): "${sanitizeMdInline(h.hookText)}"`
     ),
     ``,
     `### SEO Keyword Clusters`,
@@ -154,23 +168,23 @@ export function runPayloadToMarkdown(run: MarketRunPayload): string {
     `| --- | --- | --- | ---: | --- |`,
     ...gtm.seoClusters.map(
       (s) =>
-        `| ${s.clusterName} | \`${s.primaryKeyword}\` | ${s.intent} | ${s.estimatedMonthlyVolume.toLocaleString()} | ${s.competitionSignal} |`
+        `| ${sanitizeMdInline(s.clusterName)} | \`${sanitizeMdInline(s.primaryKeyword)}\` | ${s.intent} | ${s.estimatedMonthlyVolume.toLocaleString()} | ${s.competitionSignal} |`
     ),
     ``,
     `## 5. Build vs. Beat Blueprint`,
     ``,
-    `- **Core Thesis:** ${blueprint.coreThesis}`,
-    `- **Target Segment:** ${blueprint.targetSegment}`,
-    `- **Recommended Price:** ${usd(blueprint.recommendedPriceUsd)} — ${blueprint.pricingJustification}`,
-    `- **Moat Strategy:** ${blueprint.moatStrategy}`,
+    `- **Core Thesis:** ${sanitizeMdInline(blueprint.coreThesis)}`,
+    `- **Target Segment:** ${sanitizeMdInline(blueprint.targetSegment)}`,
+    `- **Recommended Price:** ${usd(blueprint.recommendedPriceUsd)} — ${sanitizeMdInline(blueprint.pricingJustification)}`,
+    `- **Moat Strategy:** ${sanitizeMdInline(blueprint.moatStrategy)}`,
     ``,
     `### Must-Have Features`,
     ...blueprint.mustHaveFeatures.map(
-      (f) => `- **[${f.priority.toUpperCase()}] ${f.title}** (Addresses: ${f.addressesPainPoint}) — ${f.rationale}`
+      (f) => `- **[${f.priority.toUpperCase()}] ${sanitizeMdInline(f.title)}** (Addresses: ${sanitizeMdInline(f.addressesPainPoint)}) — ${sanitizeMdInline(f.rationale)}`
     ),
     ``,
     `### Pitfalls to Avoid`,
-    ...blueprint.avoidPitfalls.map((p) => `- ${p}`),
+    ...blueprint.avoidPitfalls.map((p) => `- ${sanitizeMdInline(p)}`),
   ];
 
   return lines.join("\n");

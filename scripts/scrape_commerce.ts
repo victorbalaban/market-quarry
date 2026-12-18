@@ -17,6 +17,7 @@ import {
 import {
   detectProductType,
   ensureRunRawDir,
+  installPlaywrightSsrfGuard,
   parseFlagArgs,
   parseRegionsList,
   recordRunStage,
@@ -90,6 +91,7 @@ async function main() {
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       viewport: { width: 1280, height: 800 },
     });
+    await installPlaywrightSsrfGuard(context);
     const page = await context.newPage();
 
     // 1. ROMANIA (RO)

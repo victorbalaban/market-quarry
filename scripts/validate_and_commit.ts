@@ -2,16 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { getRunStatusByIdOrSlug, upsertFullRun } from "../src/db/repository";
 import { MarketRunPayloadSchema, type MarketRunPayload } from "../src/lib/schema";
-import { parseFlagArgs, recordRunStage, writeJsonPretty } from "./lib/run-utils";
+import { parseFlagArgs, recordRunStage, resolveRunDir, writeJsonPretty } from "./lib/run-utils";
 
 function readJsonIfExists(filePath: string) {
   if (!fs.existsSync(filePath)) return null;
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
 
-function mergeProductLists(primary: unknown[], extra: unknown[]): unknown[] {
+function mergeProductLists(
+  primary: Record<string, unknown>[],
+  extra: Record<string, unknown>[]
+): Record<string, unknown>[] {
   const seen = new Set<string>();
-  const out: unknown[] = [];
+  const out: Record<string, unknown>[] = [];
   for (const item of [...primary, ...extra]) {
     if (!item || typeof item !== "object") continue;
     const obj = item as { url?: string; title?: string };
@@ -40,7 +43,7 @@ function main() {
     }
     candidate = JSON.parse(fs.readFileSync(payloadPath, "utf8"));
   } else if (runId) {
-    const runDir = path.join(process.cwd(), "data", "runs", runId);
+    const runDir = resolveRunDir(runId);
     const manifest = readJsonIfExists(path.join(runDir, "manifest.json"));
     const commerce = readJsonIfExists(path.join(runDir, "raw", "commerce_raw.json"));
     const dtc = readJsonIfExists(path.join(runDir, "raw", "dtc_raw.json"));
@@ -72,25 +75,31 @@ function main() {
     const mergedProducts = mergeProductLists(
       commerce.products ?? [],
       dtc?.products ?? []
-    ).map((p: any) => ({ ...p, id: scopeId(p.id) }));
+    ).map((p) => ({ ...p, id: scopeId(p.id as string) }));
 
     const scopedAnalytics = {
       ...analyticsWrap.analytics,
-      scatterPoints: (analyticsWrap.analytics?.scatterPoints ?? []).map((sp: any) => ({
-        ...sp,
-        productId: scopeId(sp.productId),
-      })),
+      scatterPoints: (analyticsWrap.analytics?.scatterPoints ?? []).map(
+        (sp: Record<string, unknown>) => ({
+          ...sp,
+          productId: scopeId(sp.productId as string),
+        })
+      ),
     };
 
-    const scopedPainPoints = (synthesis.painPoints ?? []).map((pp: any) => ({
-      ...pp,
-      id: scopeId(pp.id),
-    }));
+    const scopedPainPoints = (synthesis.painPoints ?? []).map(
+      (pp: Record<string, unknown>) => ({
+        ...pp,
+        id: scopeId(pp.id as string),
+      })
+    );
 
-    const scopedSocialSignals = (social?.signals ?? []).map((s: any) => ({
-      ...s,
-      id: scopeId(s.id),
-    }));
+    const scopedSocialSignals = (social?.signals ?? []).map(
+      (s: Record<string, unknown>) => ({
+        ...s,
+        id: scopeId(s.id as string),
+      })
+    );
 
     candidate = {
       id: manifest.runId,

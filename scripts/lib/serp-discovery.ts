@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from "playwright";
 import type { RegionCode } from "../../src/lib/schema";
 import { dismissGdprConsent } from "./gdpr-dismiss";
-import { detectAntiBotOrCaptcha } from "./run-utils";
+import { detectAntiBotOrCaptcha, isPublicHttpUrl } from "./run-utils";
 
 export interface SerpCandidate {
   title: string;
@@ -154,9 +154,9 @@ export function isRelevantToQuery(
 }
 
 export function isIndependentStorefrontUrl(rawUrl: string): boolean {
+  if (!isPublicHttpUrl(rawUrl)) return false;
   try {
     const u = new URL(rawUrl);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
     const lowerPath = u.pathname.toLowerCase();
     if (lowerPath.endsWith(".pdf") || lowerPath.endsWith(".doc") || lowerPath.endsWith(".xml")) {
       return false;
