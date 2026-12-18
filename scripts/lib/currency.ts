@@ -69,7 +69,7 @@ export function parseLocalizedPrice(
   const currency = detectCurrencyFromText(str, defaultCurrency);
 
   const numMatch = str.match(
-    /(\d{1,3}(?:[.,\s]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/
+    /(\d{1,3}(?:[.,\s]\d{3})+(?!\d)(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/
   );
   if (!numMatch) return null;
 

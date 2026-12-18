@@ -88,6 +88,7 @@ const CHANNEL_LABEL: Record<ProductItem["channelType"], string> = {
   independent_dtc: "DTC",
   marketplace: "Marketplace",
   price_comparator: "Comparator",
+  social_commerce: "Social",
 };
 
 export function ProductsTableView({
@@ -294,7 +295,9 @@ export function ProductsTableView({
                     className={`px-1.5 py-0 text-[11px] font-medium ${
                       isDtc
                         ? "border-accent-foreground/20 bg-accent/60 text-accent-foreground"
-                        : "bg-card text-muted-foreground"
+                        : item.channelType === "social_commerce"
+                          ? "border-primary/25 bg-primary/10 text-primary"
+                          : "bg-card text-muted-foreground"
                     }`}
                   >
                     {CHANNEL_LABEL[item.channelType]}

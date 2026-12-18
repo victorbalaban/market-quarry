@@ -66,10 +66,31 @@ function main() {
     };
 
     const prevHistory = existingStatus?.stageHistory ?? [];
+    const scopeId = (id: string) =>
+      id.startsWith(`${manifest.runId}__`) ? id : `${manifest.runId}__${id}`;
+
     const mergedProducts = mergeProductLists(
       commerce.products ?? [],
       dtc?.products ?? []
-    );
+    ).map((p: any) => ({ ...p, id: scopeId(p.id) }));
+
+    const scopedAnalytics = {
+      ...analyticsWrap.analytics,
+      scatterPoints: (analyticsWrap.analytics?.scatterPoints ?? []).map((sp: any) => ({
+        ...sp,
+        productId: scopeId(sp.productId),
+      })),
+    };
+
+    const scopedPainPoints = (synthesis.painPoints ?? []).map((pp: any) => ({
+      ...pp,
+      id: scopeId(pp.id),
+    }));
+
+    const scopedSocialSignals = (social?.signals ?? []).map((s: any) => ({
+      ...s,
+      id: scopeId(s.id),
+    }));
 
     candidate = {
       id: manifest.runId,
@@ -87,9 +108,9 @@ function main() {
       updatedAt: now,
       completedAt: now,
       products: mergedProducts,
-      analytics: analyticsWrap.analytics,
-      painPoints: synthesis.painPoints ?? [],
-      socialSignals: social?.signals ?? [],
+      analytics: scopedAnalytics,
+      painPoints: scopedPainPoints,
+      socialSignals: scopedSocialSignals,
       gtm: synthesis.gtm,
       blueprint: synthesis.blueprint,
     };
@@ -150,6 +171,9 @@ function main() {
           ).length,
           independent_dtc: committed.products.filter(
             (p) => p.channelType === "independent_dtc"
+          ).length,
+          social_commerce: committed.products.filter(
+            (p) => p.channelType === "social_commerce"
           ).length,
         },
         painPointsCount: committed.painPoints.length,

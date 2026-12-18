@@ -183,7 +183,12 @@ export function getFullRunByIdOrSlug(idOrSlug: string): MarketRunPayload | null 
         ? "price_comparator"
         : p.platform === "shopify_dtc"
           ? "independent_dtc"
-          : "marketplace";
+          : p.platform === "tiktok_shop" ||
+              p.platform === "instagram_shop" ||
+              p.platform === "facebook_shop" ||
+              p.platform === "pinterest_shop"
+            ? "social_commerce"
+            : "marketplace";
 
     let trackingPixels: string[] = [];
     try {

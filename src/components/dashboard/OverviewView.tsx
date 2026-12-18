@@ -592,7 +592,14 @@ export function OverviewView({
               ) : null}
 
               {channelSpread ? (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div
+                  className={`grid grid-cols-1 gap-2 ${
+                    channelSpread.socialCommerceMedianNetEur !== null &&
+                    channelSpread.socialCommerceMedianNetEur !== undefined
+                      ? "sm:grid-cols-4"
+                      : "sm:grid-cols-3"
+                  }`}
+                >
                   <div className="rounded-md border border-border bg-muted/50 p-2.5">
                     <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
                       Marketplace Med
@@ -625,6 +632,23 @@ export function OverviewView({
                         : "—"}
                     </div>
                   </div>
+                  {channelSpread.socialCommerceMedianNetEur !== null &&
+                  channelSpread.socialCommerceMedianNetEur !== undefined ? (
+                    <div className="rounded-md border border-border bg-muted/50 p-2.5">
+                      <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                        Social Comm. Med
+                      </div>
+                      <div className="mt-0.5 font-mono text-sm font-semibold text-foreground tabular-nums">
+                        {fmt(
+                          convertFromEur(
+                            channelSpread.socialCommerceMedianNetEur,
+                            displayCurrency,
+                            fxRates
+                          )
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="rounded-md border border-border bg-muted/50 p-2.5">
                     <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
                       DTC Premium

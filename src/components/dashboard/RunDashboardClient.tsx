@@ -164,7 +164,8 @@ export function RunDashboardClient({ status, payload }: RunDashboardClientProps)
       if (
         chParam === "marketplace" ||
         chParam === "independent_dtc" ||
-        chParam === "price_comparator"
+        chParam === "price_comparator" ||
+        chParam === "social_commerce"
       ) {
         setChannelFilter(chParam);
       }
@@ -637,6 +638,7 @@ export function RunDashboardClient({ status, payload }: RunDashboardClientProps)
                                 { key: "ALL", label: "All" },
                                 { key: "marketplace", label: "Marketplaces" },
                                 { key: "independent_dtc", label: "DTC" },
+                                { key: "social_commerce", label: "Social" },
                                 { key: "price_comparator", label: "Comparators" },
                               ] as const
                             ).map((ch) => (

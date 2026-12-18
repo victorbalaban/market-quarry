@@ -10,6 +10,7 @@ export const ChannelTypeSchema = z.enum([
   "marketplace",
   "price_comparator",
   "independent_dtc",
+  "social_commerce",
 ]);
 export type ChannelType = z.infer<typeof ChannelTypeSchema>;
 
@@ -88,6 +89,10 @@ export const ProductPlatformSchema = z.enum([
   "ebay",
   "google_shopping",
   "shopify_dtc",
+  "tiktok_shop",
+  "instagram_shop",
+  "facebook_shop",
+  "pinterest_shop",
   "walmart",
   "g2",
   "product_hunt",
@@ -252,6 +257,7 @@ export const MarketAnalyticsSchema = z.object({
       marketplaceMedianNetEur: z.number().nullable(),
       independentDtcMedianNetEur: z.number().nullable(),
       priceComparatorMedianNetEur: z.number().nullable(),
+      socialCommerceMedianNetEur: z.number().nullable().optional(),
       dtcPremiumPercent: z.number().nullable(),
     })
     .optional(),

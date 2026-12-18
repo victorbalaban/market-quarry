@@ -35,7 +35,7 @@ export const products = sqliteTable("products", {
   nativeCurrency: text("native_currency"),
   regionCode: text("region_code").notNull().default("US"), // 'RO' | 'EU' | 'US'
   countryCode: text("country_code").notNull().default("US"),
-  channelType: text("channel_type").notNull().default("marketplace"), // 'marketplace' | 'price_comparator' | 'independent_dtc'
+  channelType: text("channel_type").notNull().default("marketplace"), // 'marketplace' | 'price_comparator' | 'independent_dtc' | 'social_commerce'
   cmsPlatform: text("cms_platform"),
   gtinEan: text("gtin_ean"),
   rawPrice: real("raw_price"),

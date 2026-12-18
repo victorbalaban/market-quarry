@@ -4,7 +4,12 @@ export type DisplayCurrency = "EUR" | "RON" | "USD";
 export type TaxMode = "gross" | "net";
 export type RegionCode = "RO" | "EU" | "US";
 export type RegionFilter = "ALL" | RegionCode;
-export type ChannelFilter = "ALL" | "marketplace" | "price_comparator" | "independent_dtc";
+export type ChannelFilter =
+  | "ALL"
+  | "marketplace"
+  | "price_comparator"
+  | "independent_dtc"
+  | "social_commerce";
 
 export const CLIENT_FALLBACK_EUR_RATES: Record<string, number> = {
   EUR: 1.0,

@@ -20,6 +20,7 @@ import {
 } from "./lib/run-utils";
 import {
   discoverIndependentStorefronts,
+  isRelevantToQuery,
   type SerpCandidate,
 } from "./lib/serp-discovery";
 
@@ -67,61 +68,105 @@ interface TierExtractionResult {
   confidence: "high" | "medium" | "low";
 }
 
-function tryTier1JsonLd(
+function flattenJsonLdNodes(parsed: unknown): Record<string, unknown>[] {
+  const queue: unknown[] = Array.isArray(parsed) ? [...parsed] : [parsed];
+  const out: Record<string, unknown>[] = [];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (!cur || typeof cur !== "object") continue;
+    const obj = cur as Record<string, unknown>;
+    if (Array.isArray(obj["@graph"])) {
+      queue.push(...obj["@graph"]);
+    }
+    if (Array.isArray(obj.itemListElement)) {
+      for (const el of obj.itemListElement) {
+        if (el && typeof el === "object") {
+          const elObj = el as Record<string, unknown>;
+          queue.push(elObj.item ?? elObj);
+        }
+      }
+    }
+    out.push(obj);
+  }
+  return out;
+}
+
+function tryTier1JsonLdAll(
   jsonLdBlocks: string[],
   fallbackTitle: string,
-  defaultCurrency: string
-): TierExtractionResult | null {
+  defaultCurrency: string,
+  maxProducts = 5
+): TierExtractionResult[] {
+  const results: TierExtractionResult[] = [];
+  const seenTitles = new Set<string>();
+
   for (const rawJson of jsonLdBlocks) {
     try {
       const parsed = JSON.parse(rawJson);
-      const nodes = Array.isArray(parsed)
-        ? parsed
-        : parsed["@graph"] && Array.isArray(parsed["@graph"])
-          ? parsed["@graph"]
-          : [parsed];
+      const nodes = flattenJsonLdNodes(parsed);
 
       for (const node of nodes) {
-        if (!node || typeof node !== "object") continue;
+        if (results.length >= maxProducts) break;
         const typeVal = String(node["@type"] || "").toLowerCase();
         if (!typeVal.includes("product") && !typeVal.includes("softwareapplication")) {
           continue;
         }
         const offersRaw = Array.isArray(node.offers) ? node.offers[0] : node.offers;
-        const cur = String(offersRaw?.priceCurrency || defaultCurrency).slice(0, 3);
+        const offerObj =
+          offersRaw && typeof offersRaw === "object"
+            ? (offersRaw as Record<string, unknown>)
+            : undefined;
+        const cur = String(offerObj?.priceCurrency || defaultCurrency).slice(0, 3);
         const parsedPrice = parseLocalizedPrice(
-          offersRaw?.price ?? offersRaw?.lowPrice ?? offersRaw?.highPrice,
+          (offerObj?.price ?? offerObj?.lowPrice ?? offerObj?.highPrice) as
+            | string
+            | number
+            | undefined,
           cur
         );
         if (!parsedPrice) continue;
 
+        const title = String(node.name || fallbackTitle).trim();
+        const titleKey = title.toLowerCase();
+        if (!title || seenTitles.has(titleKey)) continue;
+        seenTitles.add(titleKey);
+
         const gtin = node.gtin13 || node.gtin || node.gtin12 || node.gtin14 || node.sku || null;
-        const agg = node.aggregateRating;
+        const agg =
+          node.aggregateRating && typeof node.aggregateRating === "object"
+            ? (node.aggregateRating as Record<string, unknown>)
+            : undefined;
+        const brandObj =
+          node.brand && typeof node.brand === "object"
+            ? (node.brand as Record<string, unknown>)
+            : undefined;
         const brand =
           typeof node.brand === "string"
             ? node.brand
-            : node.brand?.name
-              ? String(node.brand.name)
+            : brandObj?.name
+              ? String(brandObj.name)
               : "";
 
-        return {
+        results.push({
           tier: "tier1_jsonld",
-          title: String(node.name || fallbackTitle).trim(),
+          title,
           brand: brand.trim(),
           rawPrice: parsedPrice.amount,
           rawCurrency: parsedPrice.currency,
-          rating: agg ? parseRating(agg.ratingValue) : null,
-          reviewCount: agg ? parseCountInt(agg.reviewCount ?? agg.ratingCount) : 0,
+          rating: agg ? parseRating(agg.ratingValue as string | number | undefined) : null,
+          reviewCount: agg
+            ? parseCountInt((agg.reviewCount ?? agg.ratingCount) as string | number | undefined)
+            : 0,
           gtinEan: gtin ? String(gtin).slice(0, 32) : null,
-          availability: offersRaw?.availability ? String(offersRaw.availability) : null,
+          availability: offerObj?.availability ? String(offerObj.availability) : null,
           confidence: agg ? "high" : "medium",
-        };
+        });
       }
     } catch {
       // Ignore invalid JSON-LD block
     }
   }
-  return null;
+  return results;
 }
 
 async function tryTier2ShopifyAndMeta(
@@ -231,7 +276,7 @@ function tryTier3AtcProximity(
         ""
       );
     const match = windowText.match(
-      /((?:\$|€|£)\s*\d+(?:[.,]\d{1,2})?|\d{2,5}(?:[.,]\d{1,2})?\s*(?:RON|Lei|EUR|€|USD|PLN|zł))/i
+      /((?:\$|€|£)\s*(?:\d{1,3}(?:[.,\s]\d{3})+(?!\d)(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)|(?:\d{1,3}(?:[.,\s]\d{3})+(?!\d)(?:[.,]\d{1,2})?|\d{2,5}(?:[.,]\d{1,2})?)\s*(?:RON|Lei|EUR|€|USD|PLN|zł))/i
     );
     if (match) {
       const parsed = parseLocalizedPrice(match[1], defaultCurrency);
@@ -303,6 +348,7 @@ async function tryTier4DomFallback(
 export async function scrapeIndependentDtcFromCandidates(params: {
   context: BrowserContext;
   candidates: SerpCandidate[];
+  query?: string;
   productType: ProductType;
   fxRates: FxRatesFromEur["rates"];
   fxLabel: string;
@@ -343,35 +389,41 @@ export async function scrapeIndependentDtcFromCandidates(params: {
           )
         );
 
-        let extracted = tryTier1JsonLd(
+        let extractedList = tryTier1JsonLdAll(
           jsonLdBlocks,
           candidate.title,
-          candidate.defaultCurrency
+          candidate.defaultCurrency,
+          5
         );
-        if (!extracted) {
-          extracted = await tryTier2ShopifyAndMeta(
-            page,
-            candidate.url,
-            html,
-            candidate.title,
-            candidate.defaultCurrency
-          );
+        if (extractedList.length === 0) {
+          const single =
+            (await tryTier2ShopifyAndMeta(
+              page,
+              candidate.url,
+              html,
+              candidate.title,
+              candidate.defaultCurrency
+            )) ??
+            tryTier3AtcProximity(
+              bodyText,
+              candidate.title,
+              candidate.defaultCurrency
+            ) ??
+            (await tryTier4DomFallback(
+              page,
+              candidate.title,
+              candidate.defaultCurrency
+            ));
+          if (single) extractedList = [single];
         }
-        if (!extracted) {
-          extracted = tryTier3AtcProximity(
-            bodyText,
-            candidate.title,
-            candidate.defaultCurrency
-          );
-        }
-        if (!extracted) {
-          extracted = await tryTier4DomFallback(
-            page,
-            candidate.title,
-            candidate.defaultCurrency
-          );
-        }
-        if (!extracted) continue;
+        if (extractedList.length === 0) continue;
+
+        const relevantList = params.query
+          ? extractedList.filter((ex) =>
+              isRelevantToQuery(params.query!, ex.title, candidate.url, candidate.title)
+            )
+          : extractedList;
+        if (relevantList.length === 0) continue;
 
         const inferred = inferCountryAndRegionFromUrlOrPlatform(
           candidate.url,
@@ -386,83 +438,87 @@ export async function scrapeIndependentDtcFromCandidates(params: {
               ? "US"
               : "EU";
 
-        const norm = normalizePriceWithVat({
-          rawPrice: extracted.rawPrice,
-          rawCurrency: extracted.rawCurrency,
-          countryCode,
-          fxRates: params.fxRates,
-        });
-
-        const fingerprint = fingerprintStorefront({
-          html,
-          bodyText,
-          url: candidate.url,
-          countryCode,
-          jsonLdAvailability: extracted.availability,
-        });
-
         const hostBrand = new URL(candidate.url).hostname
           .replace(/^www\./, "")
           .split(".")[0];
-        const cleanBrand =
-          extracted.brand ||
-          hostBrand.charAt(0).toUpperCase() + hostBrand.slice(1);
 
-        const specs: string[] = [
-          `CMS: ${fingerprint.cmsPlatform}`,
-          `Native: ${extracted.rawPrice.toFixed(2)} ${extracted.rawCurrency}`,
-        ];
-        if (fingerprint.shippingSignals.codAvailable) specs.push("COD / Ramburs");
-        if (fingerprint.shippingSignals.parcelLockerAvailable) specs.push("Parcel Locker");
+        for (let prodIdx = 0; prodIdx < relevantList.length; prodIdx++) {
+          const extracted = relevantList[prodIdx];
+          const norm = normalizePriceWithVat({
+            rawPrice: extracted.rawPrice,
+            rawCurrency: extracted.rawCurrency,
+            countryCode,
+            fxRates: params.fxRates,
+          });
 
-        items.push({
-          id: `prod_dtc_${regionCode.toLowerCase()}_${slugifyQuery(hostBrand).slice(0, 14)}_${i}`,
-          title: extracted.title.slice(0, 160),
-          brand: cleanBrand,
-          platform: params.productType === "physical" ? "shopify_dtc" : "direct_saas",
-          url: candidate.url,
-          price: norm.priceUsd,
-          currency: "USD",
-          nativePrice:
-            extracted.rawCurrency !== "USD" ? extracted.rawPrice : undefined,
-          nativeCurrency:
-            extracted.rawCurrency !== "USD" ? extracted.rawCurrency : undefined,
-          regionCode,
-          countryCode,
-          channelType: "independent_dtc",
-          cmsPlatform: fingerprint.cmsPlatform,
-          gtinEan: extracted.gtinEan,
-          rawPrice: extracted.rawPrice,
-          rawCurrency: extracted.rawCurrency,
-          vatIncluded: norm.vatIncluded,
-          vatRate: norm.vatRate,
-          netPriceEur: norm.netPriceEur,
-          grossPriceEur: norm.grossPriceEur,
-          trackingPixels: fingerprint.trackingPixels,
-          shippingSignals: fingerprint.shippingSignals,
-          metaAdLibraryUrl: fingerprint.metaAdLibraryUrl,
-          rating: extracted.rating,
-          reviewCount: extracted.reviewCount,
-          reviewVelocityMonthly:
-            extracted.reviewCount > 0
-              ? Math.max(1, Math.round(extracted.reviewCount / 24))
-              : null,
-          pricingModel:
-            params.productType === "physical" ? "one_time" : "subscription_monthly",
-          fulfillmentOrDelivery: `${countryCode} Independent DTC (${fingerprint.cmsPlatform})`,
-          specs,
-          dataType: "verified",
-          confidence: extracted.confidence,
-          provenance: {
+          const fingerprint = fingerprintStorefront({
+            html,
+            bodyText,
+            url: candidate.url,
+            countryCode,
+            jsonLdAvailability: extracted.availability,
+          });
+
+          const cleanBrand =
+            extracted.brand ||
+            hostBrand.charAt(0).toUpperCase() + hostBrand.slice(1);
+
+          const specs: string[] = [
+            `CMS: ${fingerprint.cmsPlatform}`,
+            `Native: ${extracted.rawPrice.toFixed(2)} ${extracted.rawCurrency}`,
+          ];
+          if (fingerprint.shippingSignals.codAvailable) specs.push("COD / Ramburs");
+          if (fingerprint.shippingSignals.parcelLockerAvailable) specs.push("Parcel Locker");
+
+          items.push({
+            id: `prod_dtc_${regionCode.toLowerCase()}_${slugifyQuery(hostBrand).slice(0, 14)}_${i}_${prodIdx}`,
+            title: extracted.title.slice(0, 160),
+            brand: cleanBrand,
+            platform: params.productType === "physical" ? "shopify_dtc" : "direct_saas",
+            url: candidate.url,
+            price: norm.priceUsd,
+            currency: "USD",
+            nativePrice:
+              extracted.rawCurrency !== "USD" ? extracted.rawPrice : undefined,
+            nativeCurrency:
+              extracted.rawCurrency !== "USD" ? extracted.rawCurrency : undefined,
+            regionCode,
+            countryCode,
+            channelType: "independent_dtc",
+            cmsPlatform: fingerprint.cmsPlatform,
+            gtinEan: extracted.gtinEan,
+            rawPrice: extracted.rawPrice,
+            rawCurrency: extracted.rawCurrency,
+            vatIncluded: norm.vatIncluded,
+            vatRate: norm.vatRate,
+            netPriceEur: norm.netPriceEur,
+            grossPriceEur: norm.grossPriceEur,
+            trackingPixels: fingerprint.trackingPixels,
+            shippingSignals: fingerprint.shippingSignals,
+            metaAdLibraryUrl: fingerprint.metaAdLibraryUrl,
+            rating: extracted.rating,
+            reviewCount: extracted.reviewCount,
+            reviewVelocityMonthly:
+              extracted.reviewCount > 0
+                ? Math.max(1, Math.round(extracted.reviewCount / 24))
+                : null,
+            pricingModel:
+              params.productType === "physical" ? "one_time" : "subscription_monthly",
+            fulfillmentOrDelivery: `${countryCode} Independent DTC (${fingerprint.cmsPlatform})`,
+            specs,
             dataType: "verified",
             confidence: extracted.confidence,
-            sourceUrls: [candidate.url],
-            quotes: [],
-            methodology: `SERP Page-1 independent storefront via ${extracted.tier}; CMS=${fingerprint.cmsPlatform}; VAT=${Math.round(norm.vatRate * 100)}%; FX=${params.fxLabel}.`,
-            sampleSize: 1,
-          },
-          scrapedAt: params.nowIso,
-        });
+            provenance: {
+              dataType: "verified",
+              confidence: extracted.confidence,
+              sourceUrls: [candidate.url],
+              quotes: [],
+              methodology: `SERP (Page ${candidate.serpPage ?? 1}, ${candidate.engine ?? "serp"}) independent storefront via ${extracted.tier}; CMS=${fingerprint.cmsPlatform}; VAT=${Math.round(norm.vatRate * 100)}%; FX=${params.fxLabel}.`,
+              sampleSize: 1,
+            },
+            scrapedAt: params.nowIso,
+          });
+        }
       } catch {
         // Skip slow or unreachable domains gracefully
       }
@@ -510,7 +566,9 @@ async function main() {
   const runId = flags.runId || `run_${slug}_latest`;
   const productType = detectProductType(query, flags.type);
   const regions: RegionCode[] = parseRegionsList(flags.regions, flags.region, query);
-  const maxPerRegion = flags.maxPerRegion ? Number(flags.maxPerRegion) : 6;
+  const maxPerRegion = flags.maxPerRegion ? Number(flags.maxPerRegion) : 20;
+  const minSerpPages = flags.minSerpPages ? Number(flags.minSerpPages) : 2;
+  const maxSerpPages = flags.maxSerpPages ? Number(flags.maxSerpPages) : 4;
   const rawDir = ensureRunRawDir(runId);
   const nowIso = new Date().toISOString();
 
@@ -528,10 +586,13 @@ async function main() {
       regions,
       productType,
       maxPerRegion,
+      minPages: minSerpPages,
+      maxPages: maxSerpPages,
     });
     const res = await scrapeIndependentDtcFromCandidates({
       context,
       candidates: discovery.candidates,
+      query,
       productType,
       fxRates: fx.ratesFromEur,
       fxLabel: `${fx.source} ${fx.fetchedAt}`,

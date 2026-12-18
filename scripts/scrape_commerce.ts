@@ -24,6 +24,7 @@ import {
   writeJsonPretty,
 } from "./lib/run-utils";
 import { discoverIndependentStorefronts } from "./lib/serp-discovery";
+import { scrapeSocialCommerceProducts } from "./lib/social-commerce-adapters";
 import { scrapeIndependentDtcFromCandidates } from "./scrape_independent_dtc";
 
 async function launchBrowser(): Promise<Browser> {
@@ -56,6 +57,12 @@ async function main() {
   const productType = detectProductType(query, flags.type);
   const regions: RegionCode[] = parseRegionsList(flags.regions, flags.region, query);
   const includeDtc = flags["include-dtc"] !== "false" && flags.includeDtc !== "false";
+  const includeSocialCommerce =
+    flags["include-social-commerce"] !== "false" &&
+    flags.includeSocialCommerce !== "false";
+  const maxPerRegion = flags.maxPerRegion ? Number(flags.maxPerRegion) : 20;
+  const minSerpPages = flags.minSerpPages ? Number(flags.minSerpPages) : 2;
+  const maxSerpPages = flags.maxSerpPages ? Number(flags.maxSerpPages) : 4;
   const rawDir = ensureRunRawDir(runId);
   const nowIso = new Date().toISOString();
 
@@ -68,7 +75,7 @@ async function main() {
     includeDtc,
     status: "scraping_commerce",
     progressPercent: 22,
-    stageMessage: `Scraping marketplaces (${regions.join(", ")})${includeDtc ? " + SERP Page-1 Independent DTC storefronts" : ""
+    stageMessage: `Scraping marketplaces (${regions.join(", ")})${includeDtc ? ` + SERP Pages 1–${maxSerpPages} Independent DTC storefronts` : ""
       }...`,
   });
 
@@ -239,19 +246,22 @@ async function main() {
 
     await page.close();
 
-    // 4. SERP PAGE-1 INDEPENDENT DTC STOREFRONTS
+    // 4. SERP PAGES 1-4 INDEPENDENT DTC STOREFRONTS
     if (includeDtc) {
       const discovery = await discoverIndependentStorefronts({
         context,
         query,
         regions,
         productType,
-        maxPerRegion: 6,
+        maxPerRegion,
+        minPages: minSerpPages,
+        maxPages: maxSerpPages,
       });
 
       const dtcRes = await scrapeIndependentDtcFromCandidates({
         context,
         candidates: discovery.candidates,
+        query,
         productType,
         fxRates: fx.ratesFromEur,
         fxLabel: `${fx.source} ${fx.fetchedAt}`,
@@ -262,10 +272,10 @@ async function main() {
       diagnostics.push({
         source: "independent_dtc_serp",
         regionCode: regions[0] ?? "US",
-        url: "serp_page_1",
+        url: `serp_pages_${minSerpPages}_${maxSerpPages}`,
         status: dtcRes.items.length > 0 ? "ok" : "empty",
         extractedCount: dtcRes.items.length,
-        note: `Attempted ${dtcRes.diagnostics.attempted} storefronts across ${regions.join(",")}; skippedBlocked=${dtcRes.diagnostics.skippedBlocked}`,
+        note: `Attempted ${dtcRes.diagnostics.attempted} storefronts across ${regions.join(",")} (SERP pages ${minSerpPages}-${maxSerpPages}); skippedBlocked=${dtcRes.diagnostics.skippedBlocked}`,
       });
 
       writeJsonPretty(path.join(rawDir, "dtc_raw.json"), {
@@ -278,6 +288,33 @@ async function main() {
         extractionDiagnostics: dtcRes.diagnostics,
         count: dtcRes.items.length,
         products: dtcRes.items,
+      });
+    }
+
+    if (includeSocialCommerce) {
+      const socialComRes = await scrapeSocialCommerceProducts({
+        context,
+        query,
+        regions,
+        productType,
+        maxPerRegion,
+        fxRates: fx.ratesFromEur,
+        fxLabel: `${fx.source} ${fx.fetchedAt}`,
+        nowIso,
+      });
+
+      collected.push(...socialComRes.items);
+      diagnostics.push(...socialComRes.diagnostics);
+
+      writeJsonPretty(path.join(rawDir, "social_commerce_raw.json"), {
+        runId,
+        slug,
+        query,
+        regions,
+        scrapedAt: nowIso,
+        diagnostics: socialComRes.diagnostics,
+        count: socialComRes.items.length,
+        products: socialComRes.items,
       });
     }
   } finally {
@@ -340,6 +377,7 @@ async function main() {
           marketplace: deduped.filter((p) => p.channelType === "marketplace").length,
           price_comparator: deduped.filter((p) => p.channelType === "price_comparator").length,
           independent_dtc: deduped.filter((p) => p.channelType === "independent_dtc").length,
+          social_commerce: deduped.filter((p) => p.channelType === "social_commerce").length,
         },
         diagnostics,
       },

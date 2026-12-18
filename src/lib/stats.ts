@@ -242,7 +242,7 @@ export function computeMarketAnalytics(
     })
     .filter((item): item is RegionalPriceStat => item !== null);
 
-  // Channel spread: Marketplace vs Independent DTC vs Price Comparator
+  // Channel spread: Marketplace vs Independent DTC vs Price Comparator vs Social Commerce
   const mpNets = enrichedEur
     .filter((e) => e.product.channelType === "marketplace")
     .map((e) => e.netPriceEur)
@@ -255,10 +255,15 @@ export function computeMarketAnalytics(
     .filter((e) => e.product.channelType === "price_comparator")
     .map((e) => e.netPriceEur)
     .sort((a, b) => a - b);
+  const socialNets = enrichedEur
+    .filter((e) => e.product.channelType === "social_commerce")
+    .map((e) => e.netPriceEur)
+    .sort((a, b) => a - b);
 
   const marketplaceMedianNetEur = mpNets.length ? round2(quantile(mpNets, 0.5)) : null;
   const independentDtcMedianNetEur = dtcNets.length ? round2(quantile(dtcNets, 0.5)) : null;
   const priceComparatorMedianNetEur = compNets.length ? round2(quantile(compNets, 0.5)) : null;
+  const socialCommerceMedianNetEur = socialNets.length ? round2(quantile(socialNets, 0.5)) : null;
   const dtcPremiumPercent =
     marketplaceMedianNetEur && independentDtcMedianNetEur && marketplaceMedianNetEur > 0
       ? round2(
@@ -444,6 +449,7 @@ export function computeMarketAnalytics(
       marketplaceMedianNetEur,
       independentDtcMedianNetEur,
       priceComparatorMedianNetEur,
+      socialCommerceMedianNetEur,
       dtcPremiumPercent,
     },
     eanSkuSpreads,
