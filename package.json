@@ -23,7 +23,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx src/db/seed.ts",
-    "setup:agents": "node scripts/setup-agents.mjs"
+    "setup:agents": "node scripts/setup-agents.mjs",
+    "setup": "node scripts/setup.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

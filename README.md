@@ -88,8 +88,7 @@ git clone https://github.com/victorbalaban/market-quarry.git
 cd market-quarry
 
 npm install
-npm run db:seed         # Seeds a demo run into data/market.db
-npm run setup:agents    # Symlinks .claude/skills -> .agents/skills and CLAUDE.md -> AGENTS.md
+npm run setup           # Installs Playwright Chromium, seeds demo DB, and links AI editor skills
 npm run dev             # Starts http://localhost:3000
 ```
 
