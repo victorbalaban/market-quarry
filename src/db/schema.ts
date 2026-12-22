@@ -83,7 +83,7 @@ export const socialSignals = sqliteTable("social_signals", {
   runId: text("run_id")
     .notNull()
     .references(() => runs.id, { onDelete: "cascade" }),
-  platform: text("platform").notNull(), // 'youtube' | 'reddit' | 'tiktok'
+  platform: text("platform").notNull(), // 'youtube' | 'reddit' | 'tiktok' | 'instagram' | 'facebook' | 'x' | 'trustpilot' | 'forum'
   title: text("title").notNull(),
   author: text("author").notNull(),
   url: text("url").notNull(),

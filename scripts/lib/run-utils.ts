@@ -5,6 +5,7 @@ import path from "node:path";
 import type { BrowserContext } from "playwright";
 import { REGION_CODES, type ProductType, type RegionCode, type RunStage } from "../../src/lib/schema";
 import { initializeOrUpdateRunProgress } from "../../src/db/repository";
+import { dismissGdprConsent } from "./gdpr-dismiss";
 
 export function slugifyQuery(query: string): string {
   const base = query
@@ -586,7 +587,7 @@ export async function searchWebIndexWithFallback(params: {
   results: SearchIndexResult[];
   blockedReason?: string;
 }> {
-  const maxResults = params.maxResults ?? 8;
+  const maxResults = params.maxResults ?? 15;
   const timeoutMs = params.timeoutMs ?? 10000;
   const locale = localeHintsFromKl(params.kl);
   const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(params.query)}${
@@ -594,6 +595,7 @@ export async function searchWebIndexWithFallback(params: {
   }`;
 
   const ddgRes = await safeFetchText(ddgUrl, timeoutMs, locale.acceptLanguage);
+  let ddgReason = ddgRes.blockedReason || (ddgRes.ok ? "ddg_empty_dom" : "ddg_error");
   if (ddgRes.ok) {
     const results: SearchIndexResult[] = [];
     const regex =
@@ -615,6 +617,7 @@ export async function searchWebIndexWithFallback(params: {
     if (results.length > 0) {
       return { ok: true, engine: "duckduckgo_html", results };
     }
+    ddgReason = "ddg_empty_dom";
   }
 
   // Fallback: Bing HTML search (locale-scoped via cc/setlang when kl is known)
@@ -622,6 +625,7 @@ export async function searchWebIndexWithFallback(params: {
     locale.cc && locale.setlang ? `&cc=${locale.cc}&setlang=${locale.setlang}` : "";
   const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(params.query)}${bingLocaleQs}`;
   const bingRes = await safeFetchText(bingUrl, timeoutMs, locale.acceptLanguage);
+  let bingReason = bingRes.blockedReason || (bingRes.ok ? "bing_empty_dom" : "bing_error");
   if (bingRes.ok) {
     const results: SearchIndexResult[] = [];
     const blockRegex = /<li[^>]*class="[^"]*\bb_algo\b[^"]*"[^>]*>([\s\S]*?)<\/li>/gi;
@@ -630,20 +634,7 @@ export async function searchWebIndexWithFallback(params: {
       const block = b[1];
       const linkMatch = block.match(/<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
       if (!linkMatch) continue;
-      let href = linkMatch[1].replace(/&amp;/g, "&");
-      try {
-        const parsed = new URL(href);
-        if (parsed.hostname.includes("bing.com") && parsed.pathname.startsWith("/ck/a")) {
-          const encoded = parsed.searchParams.get("u");
-          if (encoded && encoded.startsWith("a1")) {
-            const b64 = encoded.slice(2).replace(/-/g, "+").replace(/_/g, "/");
-            const decoded = Buffer.from(b64, "base64").toString("utf8");
-            if (decoded.startsWith("http")) href = decoded;
-          }
-        }
-      } catch {
-        // Keep raw href
-      }
+      const href = decodeBingUrl(linkMatch[1].replace(/&amp;/g, "&"));
       if (!isPublicHttpUrl(href)) continue;
       const snipMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
       results.push({
@@ -655,14 +646,190 @@ export async function searchWebIndexWithFallback(params: {
     if (results.length > 0) {
       return { ok: true, engine: "bing_html", results };
     }
+    bingReason = "bing_empty_dom";
   }
 
   return {
     ok: false,
     engine: "none",
     results: [],
-    blockedReason: ddgRes.blockedReason || bingRes.blockedReason || "search_unavailable",
+    blockedReason: `ddg=${ddgReason}; bing=${bingReason}`,
   };
+}
+
+function decodeBingUrl(rawHref: string): string {
+  try {
+    const parsed = new URL(rawHref);
+    if (parsed.hostname.includes("bing.com") && parsed.pathname.startsWith("/ck/a")) {
+      const encoded = parsed.searchParams.get("u");
+      if (encoded && encoded.startsWith("a1")) {
+        const b64 = encoded.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+        const decoded = Buffer.from(b64, "base64").toString("utf8");
+        if (decoded.startsWith("http")) return decoded;
+      }
+    }
+  } catch {
+    // Keep raw href
+  }
+  return rawHref;
+}
+
+/**
+ * Headless Chromium search-index fallback used when plain HTTP fetch hits
+ * anti-bot challenges (e.g. ddg_challenge_202) or empty CSR shells.
+ * Strictly respects anti-bot gates: never solves or bypasses CAPTCHAs.
+ */
+export async function searchWebIndexWithPlaywright(
+  context: BrowserContext,
+  params: {
+    query: string;
+    kl?: string;
+    maxResults?: number;
+    timeoutMs?: number;
+  }
+): Promise<{
+  ok: boolean;
+  engine: "duckduckgo_pw" | "bing_pw" | "none";
+  results: SearchIndexResult[];
+  blockedReason?: string;
+}> {
+  const maxResults = params.maxResults ?? 15;
+  const timeoutMs = params.timeoutMs ?? 12000;
+  const locale = localeHintsFromKl(params.kl);
+  const page = await context.newPage();
+  const seen = new Set<string>();
+  const collected: SearchIndexResult[] = [];
+  let ddgStatus = "skipped";
+  let bingStatus = "skipped";
+
+  try {
+    // 1. Try DuckDuckGo Web SERP (supports "More Results" pagination)
+    try {
+      const ddgUrl = `https://duckduckgo.com/?q=${encodeURIComponent(params.query)}${
+        params.kl ? `&kl=${encodeURIComponent(params.kl)}` : ""
+      }&ia=web`;
+      await page.goto(ddgUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+      await page.waitForTimeout(1800);
+      await dismissGdprConsent(page).catch(() => {});
+      const html = await page.content();
+      if (detectAntiBotOrCaptcha(html)) {
+        ddgStatus = "bot_gate";
+      } else {
+        for (let pageIdx = 0; pageIdx < 2 && collected.length < maxResults; pageIdx++) {
+          const rawLinks = await page.evaluate(() => {
+            const anchors = Array.from(
+              document.querySelectorAll(
+                'a[data-testid="result-title-a"], article h2 a, a.result__a'
+              )
+            );
+            return anchors.map((a) => {
+              const container = a.closest("article, li, div.result");
+              const snippetEl = container?.querySelector(
+                '[data-result="snippet"], .result__snippet, [class*="snippet"]'
+              );
+              return {
+                href: (a as HTMLAnchorElement).href,
+                title: (a.textContent || "").replace(/\s+/g, " ").trim(),
+                snippet: (snippetEl?.textContent || "")
+                  .replace(/\s+/g, " ")
+                  .trim()
+                  .slice(0, 320),
+              };
+            });
+          });
+
+          for (const link of rawLinks) {
+            if (!link.href || !isPublicHttpUrl(link.href)) continue;
+            const norm = link.href.split("#")[0];
+            if (seen.has(norm)) continue;
+            seen.add(norm);
+            collected.push({
+              title: sanitizeUntrustedText(link.title, 200),
+              url: link.href,
+              snippet: sanitizeUntrustedText(link.snippet, 320),
+            });
+            if (collected.length >= maxResults) break;
+          }
+
+          if (collected.length >= maxResults) break;
+          const moreBtn = page.locator("button#more-results, a.result--more__btn").first();
+          if ((await moreBtn.count()) > 0 && (await moreBtn.isVisible({ timeout: 600 }).catch(() => false))) {
+            await moreBtn.click({ timeout: 1500 }).catch(() => {});
+            await page.waitForTimeout(1400);
+          } else {
+            break;
+          }
+        }
+        if (collected.length > 0) {
+          return { ok: true, engine: "duckduckgo_pw", results: collected };
+        }
+        ddgStatus = "empty_dom";
+      }
+    } catch (err) {
+      ddgStatus = err instanceof Error ? err.message.slice(0, 80) : "ddg_pw_error";
+    }
+
+    // 2. Fallback: Bing Web SERP (paginated up to 2 pages)
+    try {
+      const bingLocaleQs =
+        locale.cc && locale.setlang ? `&cc=${locale.cc}&setlang=${locale.setlang}` : "";
+      for (let pageIdx = 0; pageIdx < 2 && collected.length < maxResults; pageIdx++) {
+        const first = pageIdx * 10 + 1;
+        const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(
+          params.query
+        )}${bingLocaleQs}&first=${first}`;
+        await page.goto(bingUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+        await page.waitForTimeout(1400);
+        await dismissGdprConsent(page).catch(() => {});
+        const html = await page.content();
+        if (detectAntiBotOrCaptcha(html)) {
+          bingStatus = "bot_gate";
+          break;
+        }
+        const rawLinks = await page.evaluate(() =>
+          Array.from(document.querySelectorAll(".b_algo")).map((el) => {
+            const a = el.querySelector("h2 a") as HTMLAnchorElement | null;
+            const p = el.querySelector(".b_caption p, p");
+            return {
+              href: a?.href || "",
+              title: (a?.textContent || "").replace(/\s+/g, " ").trim(),
+              snippet: (p?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 320),
+            };
+          })
+        );
+        for (const link of rawLinks) {
+          if (!link.href) continue;
+          const resolved = decodeBingUrl(link.href);
+          if (!isPublicHttpUrl(resolved)) continue;
+          const norm = resolved.split("#")[0];
+          if (seen.has(norm)) continue;
+          seen.add(norm);
+          collected.push({
+            title: sanitizeUntrustedText(link.title, 200),
+            url: resolved,
+            snippet: sanitizeUntrustedText(link.snippet, 320),
+          });
+          if (collected.length >= maxResults) break;
+        }
+        if (rawLinks.length === 0) break;
+      }
+      if (collected.length > 0) {
+        return { ok: true, engine: "bing_pw", results: collected };
+      }
+      if (bingStatus === "skipped") bingStatus = "empty_dom";
+    } catch (err) {
+      bingStatus = err instanceof Error ? err.message.slice(0, 80) : "bing_pw_error";
+    }
+
+    return {
+      ok: false,
+      engine: "none",
+      results: [],
+      blockedReason: `ddg_pw=${ddgStatus}; bing_pw=${bingStatus}`,
+    };
+  } finally {
+    await page.close().catch(() => {});
+  }
 }
 
 export function parseLocalizedQueriesFlags(flags: Record<string, string>): Partial<Record<RegionCode, string>> {

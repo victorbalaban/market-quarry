@@ -61,6 +61,30 @@ const SENTIMENT_LABEL: Record<"negative" | "mixed" | "positive", string> = {
   positive: "Positive",
 };
 
+const SOCIAL_PLATFORM_ORDER = [
+  "all",
+  "youtube",
+  "reddit",
+  "tiktok",
+  "trustpilot",
+  "forum",
+  "instagram",
+  "facebook",
+  "x",
+] as const;
+
+const SOCIAL_PLATFORM_LABEL: Record<string, string> = {
+  all: "All",
+  youtube: "YouTube",
+  reddit: "Reddit",
+  tiktok: "TikTok",
+  trustpilot: "Trustpilot",
+  forum: "Forums",
+  instagram: "Instagram",
+  facebook: "Facebook",
+  x: "X",
+};
+
 function formatShortDate(raw: string): string {
   if (!raw) return "";
   const parsed = new Date(raw);
@@ -296,12 +320,24 @@ export function VocSocialView({
       youtube: 0,
       reddit: 0,
       tiktok: 0,
+      trustpilot: 0,
+      forum: 0,
+      instagram: 0,
+      facebook: 0,
+      x: 0,
     };
     for (const s of socialSignals) {
       counts[s.platform] = (counts[s.platform] ?? 0) + 1;
     }
     return counts;
   }, [socialSignals]);
+
+  const visiblePlatformTabs = useMemo(() => {
+    const coreSet = new Set(["all", "youtube", "reddit", "tiktok"]);
+    return SOCIAL_PLATFORM_ORDER.filter(
+      (plat) => coreSet.has(plat) || (platformCounts[plat] ?? 0) > 0
+    );
+  }, [platformCounts]);
 
   const filteredSocial = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -610,10 +646,10 @@ export function VocSocialView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold tracking-tight text-foreground">
-              YouTube, Reddit &amp; TikTok Breakdown
+              Social, Video &amp; Community VoC Breakdown
             </h2>
             <p className="text-xs text-muted-foreground">
-              Scraped threads, review videos, and high-engagement hook transcripts
+              YouTube, Reddit, TikTok, Trustpilot, forums, Instagram, Facebook &amp; X buyer signals
             </p>
           </div>
 
@@ -627,7 +663,7 @@ export function VocSocialView({
                 if (picked) setSocialPlatform(picked);
               }}
             >
-              {(["all", "youtube", "reddit", "tiktok"] as const).map((plat) => {
+              {visiblePlatformTabs.map((plat) => {
                 const count = platformCounts[plat] ?? 0;
                 return (
                   <ToggleGroupItem
@@ -635,9 +671,9 @@ export function VocSocialView({
                     value={plat}
                     size="xs"
                     disabled={plat !== "all" && count === 0}
-                    className="min-h-[36px] px-2.5 text-xs capitalize text-muted-foreground hover:bg-background/60 hover:text-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:shadow-xs sm:min-h-[28px]"
+                    className="min-h-[36px] px-2.5 text-xs text-muted-foreground hover:bg-background/60 hover:text-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:shadow-xs sm:min-h-[28px]"
                   >
-                    <span>{plat}</span>
+                    <span>{SOCIAL_PLATFORM_LABEL[plat] ?? plat}</span>
                     <span className="ml-0.5 font-mono text-[11px] opacity-75 tabular-nums">
                       ({count})
                     </span>
@@ -704,7 +740,7 @@ export function VocSocialView({
                       variant="outline"
                       className="bg-muted/60 font-mono text-[11px] uppercase text-foreground"
                     >
-                      {sig.platform}
+                      {SOCIAL_PLATFORM_LABEL[sig.platform] ?? sig.platform}
                     </Badge>
                     <div className="flex items-center gap-1.5">
                       {sig.quotes.length > 0 ? (

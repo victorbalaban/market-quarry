@@ -70,7 +70,19 @@ export type Confidence = z.infer<typeof ConfidenceSchema>;
 export const QuoteEvidenceSchema = z.object({
   quote: z.string().min(1),
   author: z.string().min(1),
-  platform: z.enum(["youtube", "reddit", "tiktok", "amazon", "g2", "web"]),
+  platform: z.enum([
+    "youtube",
+    "reddit",
+    "tiktok",
+    "instagram",
+    "facebook",
+    "x",
+    "trustpilot",
+    "forum",
+    "amazon",
+    "g2",
+    "web",
+  ]),
   url: HttpUrlSchema,
   sentiment: z.enum(["negative", "mixed", "positive"]).default("negative"),
   publishedAt: z.string().optional(),
@@ -295,7 +307,16 @@ export type PainPointItem = z.infer<typeof PainPointItemSchema>;
 
 export const SocialSignalItemSchema = z.object({
   id: z.string().min(1),
-  platform: z.enum(["youtube", "reddit", "tiktok"]),
+  platform: z.enum([
+    "youtube",
+    "reddit",
+    "tiktok",
+    "instagram",
+    "facebook",
+    "x",
+    "trustpilot",
+    "forum",
+  ]),
   title: z.string().min(1),
   author: z.string().min(1),
   url: HttpUrlSchema,
