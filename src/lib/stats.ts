@@ -4,16 +4,17 @@ import {
   normalizePriceWithVat,
   type FxRatesFromEur,
 } from "./fx-vat";
-import type {
-  Confidence,
-  EanSkuSpread,
-  MarketAnalytics,
-  PriceHistogramBin,
-  ProductItem,
-  ProductType,
-  RegionCode,
-  RegionalPriceStat,
-  ScatterPoint,
+import {
+  REGION_CODES,
+  type Confidence,
+  type EanSkuSpread,
+  type MarketAnalytics,
+  type PriceHistogramBin,
+  type ProductItem,
+  type ProductType,
+  type RegionCode,
+  type RegionalPriceStat,
+  type ScatterPoint,
 } from "./schema";
 
 function round2(n: number): number {
@@ -103,6 +104,10 @@ const GENERIC_PLACEHOLDER_BRANDS = new Set([
   "marketplace",
   "etsy seller",
   "ro retailer",
+  "de retailer",
+  "fr retailer",
+  "it retailer",
+  "es retailer",
   "eu retailer",
   "amazon",
   "ebay",
@@ -275,8 +280,8 @@ export function computeMarketAnalytics(
     }
   );
 
-  // Regional Price Breakdown (RO vs EU vs US)
-  const regionList: RegionCode[] = ["RO", "EU", "US"];
+  // Regional Price Breakdown (RO, DE, FR, IT, ES, US)
+  const regionList: RegionCode[] = [...REGION_CODES];
   const regionalBreakdown: RegionalPriceStat[] = regionList
     .map((regionCode) => {
       const group = enrichedEur.filter((e) => e.product.regionCode === regionCode);
@@ -410,12 +415,15 @@ export function computeMarketAnalytics(
     ) >= 0.35;
 
   const roStat = regionalBreakdown.find((r) => r.regionCode === "RO");
-  const usStat = regionalBreakdown.find((r) => r.regionCode === "US");
-  const euStat = regionalBreakdown.find((r) => r.regionCode === "EU");
+  const otherRegionStats = regionalBreakdown.filter((r) => r.regionCode !== "RO");
+  const maxOtherCount = otherRegionStats.reduce(
+    (max, r) => Math.max(max, r.listingCount),
+    0
+  );
 
   const supplyGapBonus =
-    roStat && (usStat || euStat)
-      ? roStat.listingCount < Math.max(usStat?.listingCount ?? 0, euStat?.listingCount ?? 0)
+    roStat && otherRegionStats.length > 0
+      ? roStat.listingCount < maxOtherCount
         ? 18
         : 6
       : 0;
@@ -575,7 +583,7 @@ export function computeMarketAnalytics(
         formula:
           "min(70, ((maxRegionNetEur - minRegionNetEur) / minRegionNetEur) * 140) + supplyGapBonus + dtcGapBonus",
         methodology:
-          "Strips regional VAT (RO 21%, DE 19%, FR/UK 20%, NL 21%, PL 23%, US 0%), normalizes to EUR via ECB/Frankfurter rates, and compares median Net Ex-VAT prices across RO, EU, and US.",
+          "Strips regional VAT (RO 21%, DE 19%, FR 20%, IT 22%, ES 21%, US 0%), normalizes to EUR via ECB/Frankfurter rates, and compares median Net Ex-VAT prices across RO, DE, FR, IT, ES, and US.",
         sampleSize: products.length,
       },
     },

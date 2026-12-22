@@ -68,14 +68,30 @@ function buildSocialSerpQueries(
   region: RegionCode
 ): Array<{ platform: SocialCommercePlatform; dork: string }> {
   const regionHint =
-    region === "RO" ? "pret OR lei OR ron" : region === "EU" ? "eur OR price" : "price";
+    region === "RO"
+      ? "pret OR lei OR ron"
+      : region === "DE"
+        ? "kaufen OR preis OR eur"
+        : region === "FR"
+          ? "acheter OR prix OR eur"
+          : region === "IT"
+            ? "acquistare OR prezzo OR eur"
+            : region === "ES"
+              ? "comprar OR precio OR eur"
+              : "price";
 
   const pinterestDomain =
     region === "RO"
       ? "site:ro.pinterest.com/pin"
-      : region === "EU"
-        ? "(site:pinterest.de/pin OR site:pinterest.fr/pin OR site:pinterest.com/pin)"
-        : "site:pinterest.com/pin";
+      : region === "DE"
+        ? "site:pinterest.de/pin"
+        : region === "FR"
+          ? "site:pinterest.fr/pin"
+          : region === "IT"
+            ? "site:pinterest.it/pin"
+            : region === "ES"
+              ? "site:pinterest.es/pin"
+              : "site:pinterest.com/pin";
 
   return [
     {
@@ -95,6 +111,23 @@ function buildSocialSerpQueries(
       dork: `(site:facebook.com/commerce/products OR site:facebook.com/shop) -inurl:marketplace ${query} ${regionHint}`,
     },
   ];
+}
+
+function klForRegion(region: RegionCode): string {
+  switch (region) {
+    case "RO":
+      return "ro-ro";
+    case "DE":
+      return "de-de";
+    case "FR":
+      return "fr-fr";
+    case "IT":
+      return "it-it";
+    case "ES":
+      return "es-es";
+    case "US":
+      return "us-en";
+  }
 }
 
 async function discoverSocialCommerceCandidates(
@@ -118,6 +151,7 @@ async function discoverSocialCommerceCandidates(
 
       const searchRes = await searchWebIndexWithFallback({
         query: q.dork,
+        kl: klForRegion(region),
         maxResults: 8,
         timeoutMs: 12000,
       });
@@ -169,12 +203,17 @@ async function discoverSocialCommerceCandidates(
   return { candidates, diagnostics };
 }
 
+function defaultCurrencyForRegion(region: RegionCode): string {
+  if (region === "RO") return "RON";
+  if (region === "US") return "USD";
+  return "EUR";
+}
+
 function extractVerifiedPriceFromText(
   text: string,
   preferredRegion: RegionCode
 ): { rawPrice: number; rawCurrency: string } | null {
-  const defaultCur =
-    preferredRegion === "RO" ? "RON" : preferredRegion === "EU" ? "EUR" : "USD";
+  const defaultCur = defaultCurrencyForRegion(preferredRegion);
   const match = text.match(
     /(?:[$€£]|USD|EUR|RON|LEI|GBP|PLN)\s*\d[\d.,]*|\d[\d.,]*\s*(?:[$€£]|USD|EUR|RON|lei|GBP|PLN)/i
   );
@@ -194,12 +233,23 @@ function inferSocialRegionAndCountry(
 
   const upper = currency.toUpperCase();
   if (upper === "RON") return { regionCode: "RO", countryCode: "RO" };
-  if (upper === "EUR") return { regionCode: "EU", countryCode: "DE" };
-  if (upper === "PLN") return { regionCode: "EU", countryCode: "PL" };
-  if (upper === "GBP") return { regionCode: "EU", countryCode: "GB" };
-  if (fallbackRegion === "RO") return { regionCode: "RO", countryCode: "RO" };
-  if (fallbackRegion === "EU") return { regionCode: "EU", countryCode: "DE" };
-  return { regionCode: "US", countryCode: "US" };
+  if (upper === "EUR") {
+    if (
+      fallbackRegion === "DE" ||
+      fallbackRegion === "FR" ||
+      fallbackRegion === "IT" ||
+      fallbackRegion === "ES"
+    ) {
+      return { regionCode: fallbackRegion, countryCode: fallbackRegion };
+    }
+    return { regionCode: "DE", countryCode: "DE" };
+  }
+  if (upper === "PLN") return { regionCode: "DE", countryCode: "PL" };
+  if (upper === "GBP") return { regionCode: "DE", countryCode: "GB" };
+  return {
+    regionCode: fallbackRegion,
+    countryCode: fallbackRegion,
+  };
 }
 
 async function extractDomSocialProduct(
@@ -251,8 +301,7 @@ async function extractDomSocialProduct(
     };
   });
 
-  const defaultCur =
-    fallbackRegion === "RO" ? "RON" : fallbackRegion === "EU" ? "EUR" : "USD";
+  const defaultCur = defaultCurrencyForRegion(fallbackRegion);
 
   // Tier 1: Schema.org Product JSON-LD (flattens @graph and itemListElement)
   for (const script of raw.jsonLdScripts) {

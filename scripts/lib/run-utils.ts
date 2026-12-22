@@ -3,7 +3,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import type { BrowserContext } from "playwright";
-import type { ProductType, RegionCode, RunStage } from "../../src/lib/schema";
+import { REGION_CODES, type ProductType, type RegionCode, type RunStage } from "../../src/lib/schema";
 import { initializeOrUpdateRunProgress } from "../../src/db/repository";
 
 export function slugifyQuery(query: string): string {
@@ -52,7 +52,7 @@ const DIGITAL_SAAS_HINTS = [
   "sdk",
 ];
 
-export type MarketRegion = "global" | "us" | "eu" | "ro";
+export type MarketRegion = "global" | "us" | "de" | "fr" | "it" | "es" | "ro";
 
 const RO_REGION_HINTS = [
   "romania",
@@ -71,24 +71,42 @@ const RO_REGION_HINTS = [
   ".ro",
 ];
 
-const EU_REGION_HINTS = [
-  "europe",
-  "european",
-  "eu ",
-  " eu",
+const DE_REGION_HINTS = [
   "germany",
   "deutschland",
-  "france",
-  "spain",
-  "italy",
-  "poland",
-  "netherlands",
-  "uk",
+  "german",
   "idealo",
-  "allegro",
   "geizhals",
-  "eur",
-  "euro",
+  "amazon.de",
+  "ebay.de",
+  ".de",
+];
+
+const FR_REGION_HINTS = [
+  "france",
+  "french",
+  "français",
+  "amazon.fr",
+  "ebay.fr",
+  ".fr",
+];
+
+const IT_REGION_HINTS = [
+  "italy",
+  "italia",
+  "italian",
+  "amazon.it",
+  "ebay.it",
+  ".it",
+];
+
+const ES_REGION_HINTS = [
+  "spain",
+  "españa",
+  "spanish",
+  "amazon.es",
+  "ebay.es",
+  ".es",
 ];
 
 export function detectRegion(
@@ -98,14 +116,20 @@ export function detectRegion(
   if (
     explicitRegion === "global" ||
     explicitRegion === "us" ||
-    explicitRegion === "eu" ||
+    explicitRegion === "de" ||
+    explicitRegion === "fr" ||
+    explicitRegion === "it" ||
+    explicitRegion === "es" ||
     explicitRegion === "ro"
   ) {
     return explicitRegion;
   }
   const lower = query.toLowerCase();
   if (RO_REGION_HINTS.some((kw) => lower.includes(kw))) return "ro";
-  if (EU_REGION_HINTS.some((kw) => lower.includes(kw))) return "eu";
+  if (DE_REGION_HINTS.some((kw) => lower.includes(kw))) return "de";
+  if (FR_REGION_HINTS.some((kw) => lower.includes(kw))) return "fr";
+  if (IT_REGION_HINTS.some((kw) => lower.includes(kw))) return "it";
+  if (ES_REGION_HINTS.some((kw) => lower.includes(kw))) return "es";
   return "global";
 }
 
@@ -115,17 +139,28 @@ export function parseRegionsList(
   query = ""
 ): RegionCode[] {
   if (regionsFlag) {
-    const parsed = regionsFlag
+    const rawTokens = regionsFlag
       .split(",")
       .map((s) => s.trim().toUpperCase())
-      .filter((s): s is RegionCode => s === "RO" || s === "EU" || s === "US");
+      .filter(Boolean);
+    if (rawTokens.includes("EU")) {
+      console.warn(
+        '[regions] "EU" is no longer a supported region. Use individual country codes: DE, FR, IT, ES.'
+      );
+    }
+    const parsed = rawTokens.filter((s): s is RegionCode =>
+      (REGION_CODES as readonly string[]).includes(s)
+    );
     if (parsed.length > 0) return Array.from(new Set(parsed));
   }
   const single = detectRegion(query, legacyRegionFlag);
   if (single === "ro") return ["RO"];
-  if (single === "eu") return ["EU"];
+  if (single === "de") return ["DE"];
+  if (single === "fr") return ["FR"];
+  if (single === "it") return ["IT"];
+  if (single === "es") return ["ES"];
   if (single === "us") return ["US"];
-  return ["RO", "EU", "US"];
+  return [...REGION_CODES];
 }
 
 export function detectProductType(
@@ -385,7 +420,8 @@ export function sanitizeUntrustedText(value: string | null | undefined, maxLengt
 
 export async function safeFetchText(
   url: string,
-  timeoutMs = 12000
+  timeoutMs = 12000,
+  acceptLanguage = "en-US,en;q=0.9"
 ): Promise<{ ok: boolean; status: number; text: string; blockedReason?: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -401,7 +437,7 @@ export async function safeFetchText(
           "User-Agent":
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
           Accept: "text/html,application/json;q=0.9,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
+          "Accept-Language": acceptLanguage,
         },
       });
       if (res.status >= 300 && res.status < 400) {
@@ -516,6 +552,29 @@ export interface SearchIndexResult {
  * Queries DuckDuckGo HTML first and automatically falls back to Bing HTML search
  * when DuckDuckGo returns a 202 anti-bot challenge or error.
  */
+function localeHintsFromKl(kl?: string): {
+  acceptLanguage: string;
+  cc?: string;
+  setlang?: string;
+} {
+  switch ((kl || "").toLowerCase()) {
+    case "ro-ro":
+      return { acceptLanguage: "ro-RO,ro;q=0.9,en;q=0.7", cc: "RO", setlang: "ro" };
+    case "de-de":
+      return { acceptLanguage: "de-DE,de;q=0.9,en;q=0.7", cc: "DE", setlang: "de" };
+    case "fr-fr":
+      return { acceptLanguage: "fr-FR,fr;q=0.9,en;q=0.7", cc: "FR", setlang: "fr" };
+    case "it-it":
+      return { acceptLanguage: "it-IT,it;q=0.9,en;q=0.7", cc: "IT", setlang: "it" };
+    case "es-es":
+      return { acceptLanguage: "es-ES,es;q=0.9,en;q=0.7", cc: "ES", setlang: "es" };
+    case "us-en":
+      return { acceptLanguage: "en-US,en;q=0.9", cc: "US", setlang: "en" };
+    default:
+      return { acceptLanguage: "en-US,en;q=0.9" };
+  }
+}
+
 export async function searchWebIndexWithFallback(params: {
   query: string;
   kl?: string;
@@ -529,11 +588,12 @@ export async function searchWebIndexWithFallback(params: {
 }> {
   const maxResults = params.maxResults ?? 8;
   const timeoutMs = params.timeoutMs ?? 10000;
+  const locale = localeHintsFromKl(params.kl);
   const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(params.query)}${
     params.kl ? `&kl=${encodeURIComponent(params.kl)}` : ""
   }`;
 
-  const ddgRes = await safeFetchText(ddgUrl, timeoutMs);
+  const ddgRes = await safeFetchText(ddgUrl, timeoutMs, locale.acceptLanguage);
   if (ddgRes.ok) {
     const results: SearchIndexResult[] = [];
     const regex =
@@ -557,9 +617,11 @@ export async function searchWebIndexWithFallback(params: {
     }
   }
 
-  // Fallback: Bing HTML search
-  const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(params.query)}`;
-  const bingRes = await safeFetchText(bingUrl, timeoutMs);
+  // Fallback: Bing HTML search (locale-scoped via cc/setlang when kl is known)
+  const bingLocaleQs =
+    locale.cc && locale.setlang ? `&cc=${locale.cc}&setlang=${locale.setlang}` : "";
+  const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(params.query)}${bingLocaleQs}`;
+  const bingRes = await safeFetchText(bingUrl, timeoutMs, locale.acceptLanguage);
   if (bingRes.ok) {
     const results: SearchIndexResult[] = [];
     const blockRegex = /<li[^>]*class="[^"]*\bb_algo\b[^"]*"[^>]*>([\s\S]*?)<\/li>/gi;
@@ -608,18 +670,24 @@ export function parseLocalizedQueriesFlags(flags: Record<string, string>): Parti
   if (flags["queries-json"] || flags.queriesJson) {
     try {
       const parsed = JSON.parse(flags["queries-json"] || flags.queriesJson);
-      if (parsed.RO) out.RO = String(parsed.RO).trim();
-      if (parsed.EU) out.EU = String(parsed.EU).trim();
-      if (parsed.US) out.US = String(parsed.US).trim();
+      for (const code of REGION_CODES) {
+        if (parsed[code]) out[code] = String(parsed[code]).trim();
+      }
     } catch {
       // Ignore malformed JSON flag
     }
   }
   const roQ = flags["query-ro"] || flags.queryRo;
-  const euQ = flags["query-eu"] || flags.queryEu;
+  const deQ = flags["query-de"] || flags.queryDe;
+  const frQ = flags["query-fr"] || flags.queryFr;
+  const itQ = flags["query-it"] || flags.queryIt;
+  const esQ = flags["query-es"] || flags.queryEs;
   const usQ = flags["query-us"] || flags.queryUs;
   if (roQ) out.RO = roQ.trim();
-  if (euQ) out.EU = euQ.trim();
+  if (deQ) out.DE = deQ.trim();
+  if (frQ) out.FR = frQ.trim();
+  if (itQ) out.IT = itQ.trim();
+  if (esQ) out.ES = esQ.trim();
   if (usQ) out.US = usQ.trim();
   return out;
 }

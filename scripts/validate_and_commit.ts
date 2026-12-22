@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getRunStatusByIdOrSlug, upsertFullRun } from "../src/db/repository";
-import { MarketRunPayloadSchema, type MarketRunPayload } from "../src/lib/schema";
+import { MarketRunPayloadSchema, REGION_CODES, type MarketRunPayload } from "../src/lib/schema";
 import {
   buildProductDedupKey,
   parseFlagArgs,
@@ -118,7 +118,7 @@ function main() {
       slug: manifest.slug,
       query: manifest.query,
       productType: manifest.productType,
-      regions: manifest.regions ?? ["RO", "EU", "US"],
+      regions: manifest.regions ?? [...REGION_CODES],
       includeDtc: manifest.includeDtc ?? true,
       status: "completed",
       progressPercent: 100,
@@ -180,11 +180,12 @@ function main() {
         slug: committed.slug,
         regions: committed.regions,
         productsCount: committed.products.length,
-        byRegion: {
-          RO: committed.products.filter((p) => p.regionCode === "RO").length,
-          EU: committed.products.filter((p) => p.regionCode === "EU").length,
-          US: committed.products.filter((p) => p.regionCode === "US").length,
-        },
+        byRegion: Object.fromEntries(
+          REGION_CODES.map((code) => [
+            code,
+            committed.products.filter((p) => p.regionCode === code).length,
+          ])
+        ),
         byChannel: {
           marketplace: committed.products.filter((p) => p.channelType === "marketplace").length,
           price_comparator: committed.products.filter(

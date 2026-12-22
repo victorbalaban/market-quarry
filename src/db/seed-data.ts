@@ -333,7 +333,7 @@ const DEMO_DRAFTS: SeedDraft[] = [
     scrapedAt: SCRAPED_AT,
   },
 
-  // --- EUROPE (EU / UK) ---
+  // --- GERMANY, FRANCE, ITALY, SPAIN (DE / FR / IT / ES) ---
   {
     id: "prod_amzde_outin_nano",
     title: "OutIn Nano Tragbare Elektrische Espressomaschine (20 Bar, USB-C)",
@@ -342,7 +342,7 @@ const DEMO_DRAFTS: SeedDraft[] = [
     url: "https://www.amazon.de/dp/B0BVM8H4N7",
     rawPrice: 139.9,
     rawCurrency: "EUR",
-    regionCode: "EU",
+    regionCode: "DE",
     countryCode: "DE",
     channelType: "marketplace",
     cmsPlatform: "Marketplace",
@@ -382,7 +382,7 @@ const DEMO_DRAFTS: SeedDraft[] = [
     url: "https://www.idealo.de/preisvergleich/OffersOfProduct/201829412_-wacaco-picopresso.html",
     rawPrice: 114.9,
     rawCurrency: "EUR",
-    regionCode: "EU",
+    regionCode: "DE",
     countryCode: "DE",
     channelType: "price_comparator",
     cmsPlatform: "Marketplace",
@@ -423,7 +423,7 @@ const DEMO_DRAFTS: SeedDraft[] = [
     url: "https://shop.kaffeemacher.de/products/wacaco-picopresso-set",
     rawPrice: 149.0,
     rawCurrency: "EUR",
-    regionCode: "EU",
+    regionCode: "DE",
     countryCode: "DE",
     channelType: "independent_dtc",
     cmsPlatform: "Shopware",
@@ -457,15 +457,15 @@ const DEMO_DRAFTS: SeedDraft[] = [
     scrapedAt: SCRAPED_AT,
   },
   {
-    id: "prod_bol_nanopresso",
-    title: "Wacaco Nanopresso Draagbaar Espresso Apparaat + Case",
+    id: "prod_amzfr_nanopresso",
+    title: "Wacaco Nanopresso Machine à Espresso Portable + Étui",
     brand: "Wacaco",
-    platform: "bol",
-    url: "https://www.bol.com/nl/nl/p/wacaco-nanopresso/9200000098412/",
+    platform: "amazon_eu",
+    url: "https://www.amazon.fr/dp/B0797T2FYL",
     rawPrice: 79.95,
     rawCurrency: "EUR",
-    regionCode: "EU",
-    countryCode: "NL",
+    regionCode: "FR",
+    countryCode: "FR",
     channelType: "marketplace",
     cmsPlatform: "Marketplace",
     gtinEan: "4897066230159",
@@ -473,7 +473,7 @@ const DEMO_DRAFTS: SeedDraft[] = [
     shippingSignals: {
       codAvailable: false,
       parcelLockerAvailable: true,
-      freeShippingThreshold: "Gratis verzending",
+      freeShippingThreshold: "Livraison gratuite",
       inStock: true,
     },
     metaAdLibraryUrl: null,
@@ -481,29 +481,29 @@ const DEMO_DRAFTS: SeedDraft[] = [
     reviewCount: 410,
     reviewVelocityMonthly: 19,
     pricingModel: "one_time",
-    fulfillmentOrDelivery: "Bol.com NL/BE (21% BTW)",
-    specs: ["21% NL VAT incl.", "18 Bar Manual", "336g"],
+    fulfillmentOrDelivery: "Amazon FR FBA (20% TVA)",
+    specs: ["20% FR VAT incl.", "18 Bar Manual", "336g"],
     dataType: "verified",
     confidence: "high",
     provenance: {
       dataType: "verified",
       confidence: "high",
-      sourceUrls: ["https://www.bol.com/nl/nl/p/wacaco-nanopresso/9200000098412/"],
+      sourceUrls: ["https://www.amazon.fr/dp/B0797T2FYL"],
       quotes: [],
-      methodology: "Extracted Bol.com NL listing (21% NL VAT stripped for Net Ex-VAT).",
+      methodology: "Extracted Amazon.fr listing (20% FR VAT stripped for Net Ex-VAT).",
       sampleSize: 1,
     },
     scrapedAt: SCRAPED_AT,
   },
   {
-    id: "prod_etsy_eu_camp_case",
-    title: "Handcrafted Waxed Canvas & Cork Portable Espresso Travel Case (EU)",
+    id: "prod_etsy_de_camp_case",
+    title: "Handcrafted Waxed Canvas & Cork Portable Espresso Travel Case (DE)",
     brand: "NordicRoastWorkshop",
     platform: "etsy",
     url: "https://www.etsy.com/de-en/listing/1690221843/waxed-canvas-espresso-case",
     rawPrice: 88.0,
     rawCurrency: "EUR",
-    regionCode: "EU",
+    regionCode: "DE",
     countryCode: "DE",
     channelType: "marketplace",
     cmsPlatform: "Marketplace",
@@ -512,7 +512,7 @@ const DEMO_DRAFTS: SeedDraft[] = [
     shippingSignals: {
       codAvailable: false,
       parcelLockerAvailable: false,
-      freeShippingThreshold: "Free EU delivery",
+      freeShippingThreshold: "Free DE delivery",
       inStock: true,
     },
     metaAdLibraryUrl: null,
@@ -520,8 +520,8 @@ const DEMO_DRAFTS: SeedDraft[] = [
     reviewCount: 142,
     reviewVelocityMonthly: 9,
     pricingModel: "one_time",
-    fulfillmentOrDelivery: "Etsy EU Artisan (19% VAT)",
-    specs: ["Waxed Canvas", "Cork Grinder Sleeve", "EU Handmade"],
+    fulfillmentOrDelivery: "Etsy DE Artisan (19% VAT)",
+    specs: ["Waxed Canvas", "Cork Grinder Sleeve", "DE Handmade"],
     dataType: "verified",
     confidence: "medium",
     provenance: {
@@ -531,7 +531,7 @@ const DEMO_DRAFTS: SeedDraft[] = [
         "https://www.etsy.com/de-en/listing/1690221843/waxed-canvas-espresso-case",
       ],
       quotes: [],
-      methodology: "Extracted Etsy EU marketplace listing in EUR (19% DE VAT).",
+      methodology: "Extracted Etsy DE marketplace listing in EUR (19% DE VAT).",
       sampleSize: 1,
     },
     scrapedAt: SCRAPED_AT,
@@ -755,7 +755,7 @@ export const DEMO_RUN_PAYLOAD: MarketRunPayload = {
   slug: RUN_SLUG,
   query: "Portable Espresso Maker for Travel & Camping",
   productType: "physical",
-  regions: ["RO", "EU", "US"],
+  regions: ["RO", "DE", "FR", "IT", "ES", "US"],
   includeDtc: true,
   status: "completed",
   progressPercent: 100,
@@ -763,14 +763,14 @@ export const DEMO_RUN_PAYLOAD: MarketRunPayload = {
   stageHistory: [
     {
       stage: "initialized",
-      message: "Initialized RO, EU, and US run and classified query as Physical Product.",
+      message: "Initialized RO, DE, FR, IT, ES, and US run and classified query as Physical Product.",
       progressPercent: 10,
       timestamp: "2026-12-04T08:56:10.000Z",
     },
     {
       stage: "scraping_commerce",
       message:
-        "Collected 17 listings across US (Amazon, Walmart, Etsy, DTC), EU (Amazon.de, Idealo, Bol, Etsy, Shopware), and RO (eMAG, Altex, Compari.ro, Gomag/Shopify DTC).",
+        "Collected 17 listings across US (Amazon, Walmart, Etsy, DTC), DE/FR (Amazon.de, Amazon.fr, Idealo, Etsy, Shopware), and RO (eMAG, Altex, Compari.ro, Gomag/Shopify DTC).",
       progressPercent: 40,
       timestamp: "2026-12-04T08:57:42.000Z",
     },
@@ -783,7 +783,7 @@ export const DEMO_RUN_PAYLOAD: MarketRunPayload = {
     {
       stage: "computing_stats",
       message:
-        "Normalized RON/EUR/USD with regional VAT stripping (RO 21%, DE 19%, NL 21%, US 0%) and computed cross-region arbitrage.",
+        "Normalized RON/EUR/USD with regional VAT stripping (RO 21%, DE 19%, FR 20%, US 0%) and computed cross-region arbitrage.",
       progressPercent: 78,
       timestamp: "2026-12-04T08:59:12.000Z",
     },
@@ -1263,7 +1263,7 @@ export const DEMO_RUN_PAYLOAD: MarketRunPayload = {
           "Mixed thermal insulation",
         ],
         gapOpportunity:
-          "Sweet spot to launch across EU/RO DTC with 21% RO VAT factored in and native 18g basket included.",
+          "Sweet spot to launch across DE/FR/IT/ES/RO DTC with regional VAT factored in and native 18g basket included.",
       },
       {
         tierName: "Premium Self-Heating & Artisan Bundles",
@@ -1283,9 +1283,9 @@ export const DEMO_RUN_PAYLOAD: MarketRunPayload = {
   },
   blueprint: {
     coreThesis:
-      "Capture the €115–€129 Net Ex-VAT 'Prosumer Convenience' gap across RO, EU, and US by combining Picopresso-grade 18g double-shot extraction with OutIn-style USB-C heating — solving battery anxiety via 65W USB-C PD pass-through + swappable cell cartridge and cutting cleanup parts from 6 to 2.",
+      "Capture the €115–€129 Net Ex-VAT 'Prosumer Convenience' gap across RO, DE, FR, IT, ES, and US by combining Picopresso-grade 18g double-shot extraction with OutIn-style USB-C heating — solving battery anxiety via 65W USB-C PD pass-through + swappable cell cartridge and cutting cleanup parts from 6 to 2.",
     targetSegment:
-      "Overlanders, vanlife travelers, and specialty-coffee remote workers in US/EU/RO tired of 7g watery shots and sealed batteries.",
+      "Overlanders, vanlife travelers, and specialty-coffee remote workers in US/DE/FR/IT/ES/RO tired of 7g watery shots and sealed batteries.",
     recommendedPriceUsd: 139.0,
     pricingJustification:
       "Sits competitively against US ($149.99), DE (€117.56 Net), and RO (€124.43 Net on eMAG / €137.73 Net on RO Shopify DTC), leaving healthy post-VAT contribution margin even with RO 21% VAT + COD/easybox fulfillment.",
@@ -1318,7 +1318,7 @@ export const DEMO_RUN_PAYLOAD: MarketRunPayload = {
       "Avoid glossy black ABS housings that scratch inside backpacks; use bead-blasted anodized aluminum.",
     ],
     moatStrategy:
-      "Own the 'Standardized 51mm Open Ecosystem' positioning across EU/RO/US DTC stores with direct $29/€27 replacement battery cartridges and Meta/TikTok comparison creatives.",
+      "Own the 'Standardized 51mm Open Ecosystem' positioning across DE/FR/IT/ES/RO/US DTC stores with direct $29/€27 replacement battery cartridges and Meta/TikTok comparison creatives.",
     unitEconomicsDefaults: {
       targetPriceUsd: 139.0,
       cogsOrInfraPerUnitUsd: 38.5,
@@ -1327,7 +1327,7 @@ export const DEMO_RUN_PAYLOAD: MarketRunPayload = {
       returnOrChurnRatePercent: 4.5,
       fixedMonthlyOverheadUsd: 4500,
       notes:
-        "Baseline US/Global DTC unit economics ($38.50 landed COGS, $14.20 3PL/payment fee, $32.00 blended CAC). Switch presets in the Sandbox for RO 21% VAT + COD or EU OSS.",
+        "Baseline US/Global DTC unit economics ($38.50 landed COGS, $14.20 3PL/payment fee, $32.00 blended CAC). Switch presets in the Sandbox for RO 21%, DE 19%, FR 20%, IT 22%, or ES 21% VAT.",
     },
     provenance: {
       dataType: "estimated",
@@ -1339,7 +1339,7 @@ export const DEMO_RUN_PAYLOAD: MarketRunPayload = {
       ],
       quotes: [],
       methodology:
-        "Synthesized from Net Ex-VAT price dispersion across RO, EU, and US listings, top pain-point frequency shares, and regional fulfillment benchmarks.",
+        "Synthesized from Net Ex-VAT price dispersion across RO, DE, FR, IT, ES, and US listings, top pain-point frequency shares, and regional fulfillment benchmarks.",
     },
   },
 };

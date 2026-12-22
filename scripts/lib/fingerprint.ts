@@ -110,21 +110,21 @@ export function extractShippingSignals(
   const combined = `${bodyText}\n${html}`.slice(0, 60000);
 
   const codAvailable =
-    /\b(ramburs|plata la livrare|plata ramburs|cash on delivery|nachnahme|platba p[řr]i p[řr]evzet[íi])\b/i.test(
+    /\b(ramburs|plata la livrare|plata ramburs|cash on delivery|nachnahme|paiement\s+[aà]\s+la\s+livraison|contrassegno|contrareembolso|contra\s+reembolso|platba p[řr]i p[řr]evzet[íi])\b/i.test(
       combined
     );
 
   const parcelLockerAvailable =
-    /\b(easybox|sameday locker|fanbox|packstation|paczkomat|inpost|parcel locker)\b/i.test(
+    /\b(easybox|sameday locker|fanbox|packstation|mondial relay|point relais|relais colis|punto ritiro|punto pack|inpost locker|paczkomat|inpost|parcel locker|amazon locker)\b/i.test(
       combined
     );
 
   // Prefer matches that include an explicit currency amount/threshold
   const freeShipThresholdMatch = bodyText.match(
-    /((?:livrare|transport)\s+gratuit[aă][^\n.]{0,24}\d+[^\n.]{0,16}(?:ron|lei|eur|€)|free\s+(?:us\s+|eu\s+)?shipping[^\n.]{0,20}(?:\$|€|£)\d+[^\n.]{0,12}|versandkostenfrei\s+ab\s+\d+[^\n.]{0,12}(?:€|eur)|livraison\s+gratuite[^\n.]{0,20}\d+[^\n.]{0,12}(?:€|eur))/i
+    /((?:livrare|transport)\s+gratuit[aă][^\n.]{0,24}\d+[^\n.]{0,16}(?:ron|lei|eur|€)|free\s+(?:us\s+|eu\s+)?shipping[^\n.]{0,20}(?:\$|€|£)\d+[^\n.]{0,12}|versandkostenfrei\s+ab\s+\d+[^\n.]{0,12}(?:€|eur)|livraison\s+gratuite[^\n.]{0,20}\d+[^\n.]{0,12}(?:€|eur)|spedizione\s+gratuita[^\n.]{0,20}\d+[^\n.]{0,12}(?:€|eur)|env[íi]o\s+(?:gratis|gratuito)[^\n.]{0,20}\d+[^\n.]{0,12}(?:€|eur))/i
   );
   const freeShipGenericMatch = bodyText.match(
-    /\b(livrare gratuita|transport gratuit|free shipping|versandkostenfrei|livraison gratuite)\b/i
+    /\b(livrare gratuita|transport gratuit|free shipping|versandkostenfrei|livraison gratuite|spedizione gratuita|env[íi]o gratis|env[íi]o gratuito)\b/i
   );
   const freeShippingThreshold = freeShipThresholdMatch
     ? freeShipThresholdMatch[1].replace(/\s+/g, " ").trim().slice(0, 72)
@@ -139,9 +139,9 @@ export function extractShippingSignals(
   } else {
     // Only trust explicit short stock lines (avoid matching FAQ/footer copy like "Produsele în stoc se livrează...")
     const lines = bodyText.slice(0, 4000).split(/\n+/).map((l) => l.trim()).filter((l) => l.length > 0 && l.length <= 36);
-    if (lines.some((l) => /^(în stoc|in stoc|in stock|auf lager|en stock)\b/i.test(l))) {
+    if (lines.some((l) => /^(în stoc|in stoc|in stock|auf lager|en stock|disponibile)\b/i.test(l))) {
       inStock = true;
-    } else if (lines.some((l) => /^(stoc epuizat|indisponibil|out of stock|ausverkauft|rupture de stock)\b/i.test(l))) {
+    } else if (lines.some((l) => /^(stoc epuizat|indisponibil|out of stock|ausverkauft|rupture de stock|esaurito|agotado)\b/i.test(l))) {
       inStock = false;
     }
   }

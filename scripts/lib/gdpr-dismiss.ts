@@ -23,10 +23,17 @@ const CONSENT_TEXT_PATTERNS = [
   /alle\s*akzeptieren/i,
   /alles\s*akzeptieren/i,
   /tout\s*accepter/i,
+  /accepter\s*et\s*fermer/i,
+  /accetta\s*tutto/i,
+  /accetta\s*tutti/i,
+  /aceptar\s*todo/i,
+  /aceptar\s*todas/i,
   /akceptuj\s*wszystko/i,
   /alles\s*accepteren/i,
   /^accept$/i,
   /^agree$/i,
+  /^accetto$/i,
+  /^aceptar$/i,
 ];
 
 /**

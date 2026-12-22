@@ -1,6 +1,6 @@
 import path from "node:path";
 import { chromium, type Browser } from "playwright";
-import type { ProductItem, RegionCode } from "../src/lib/schema";
+import { REGION_CODES, type ProductItem, type RegionCode } from "../src/lib/schema";
 import { loadFxRatesToUsd } from "./lib/currency";
 import {
   scrapeAltexRoAdapter,
@@ -10,7 +10,7 @@ import {
   scrapeEbayAdapter,
   scrapeEmagAdapter,
   scrapeEtsyAdapter,
-  scrapeIdealoDeAdapter,
+  scrapeIdealoAdapter,
   scrapeTrendyolRoAdapter,
   type SourceDiagnostic,
 } from "./lib/marketplace-adapters";
@@ -50,7 +50,7 @@ async function main() {
   const query = flags.query;
   if (!query) {
     console.error(
-      'Usage: npx tsx scripts/scrape_commerce.ts --query "<product or niche>" [--runId run_...] [--regions=RO,EU,US] [--include-dtc=true|false]'
+      'Usage: npx tsx scripts/scrape_commerce.ts --query "<product or niche>" [--runId run_...] [--regions=RO,DE,FR,IT,ES,US] [--include-dtc=true|false]'
     );
     process.exit(1);
   }
@@ -61,7 +61,10 @@ async function main() {
   const regions: RegionCode[] = parseRegionsList(flags.regions, flags.region, query);
   const localizedQueriesByRegion = parseLocalizedQueriesFlags(flags);
   const roQuery = localizedQueriesByRegion.RO || query;
-  const euQuery = localizedQueriesByRegion.EU || query;
+  const deQuery = localizedQueriesByRegion.DE || query;
+  const frQuery = localizedQueriesByRegion.FR || query;
+  const itQuery = localizedQueriesByRegion.IT || query;
+  const esQuery = localizedQueriesByRegion.ES || query;
   const usQuery = localizedQueriesByRegion.US || query;
   const includeDtc = flags["include-dtc"] !== "false" && flags.includeDtc !== "false";
   const includeSocialCommerce =
@@ -100,31 +103,31 @@ async function main() {
     });
     await installPlaywrightSsrfGuard(context);
 
-    // Region-localized browser contexts to prevent geo-IP currency mismatch (e.g. RON on amazon.de/com)
-    const roContext = await browser.newContext({
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      viewport: { width: 1280, height: 800 },
-      locale: "ro-RO",
-      extraHTTPHeaders: { "Accept-Language": "ro-RO,ro;q=0.9,en;q=0.7" },
-    });
-    const euContext = await browser.newContext({
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      viewport: { width: 1280, height: 800 },
-      locale: "de-DE",
-      extraHTTPHeaders: { "Accept-Language": "de-DE,de;q=0.9,en;q=0.7" },
-    });
-    const usContext = await browser.newContext({
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      viewport: { width: 1280, height: 800 },
-      locale: "en-US",
-      extraHTTPHeaders: { "Accept-Language": "en-US,en;q=0.9" },
-    });
+    // Region-localized browser contexts to prevent geo-IP currency mismatch (e.g. RON on amazon.de/fr/it/es/com)
+    const userAgent =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    const makeLocalizedContext = (locale: string, acceptLanguage: string) =>
+      browser.newContext({
+        userAgent,
+        viewport: { width: 1280, height: 800 },
+        locale,
+        extraHTTPHeaders: { "Accept-Language": acceptLanguage },
+      });
+    const [roContext, deContext, frContext, itContext, esContext, usContext] =
+      await Promise.all([
+        makeLocalizedContext("ro-RO", "ro-RO,ro;q=0.9,en;q=0.7"),
+        makeLocalizedContext("de-DE", "de-DE,de;q=0.9,en;q=0.7"),
+        makeLocalizedContext("fr-FR", "fr-FR,fr;q=0.9,en;q=0.7"),
+        makeLocalizedContext("it-IT", "it-IT,it;q=0.9,en;q=0.7"),
+        makeLocalizedContext("es-ES", "es-ES,es;q=0.9,en;q=0.7"),
+        makeLocalizedContext("en-US", "en-US,en;q=0.9"),
+      ]);
     await Promise.all([
       installPlaywrightSsrfGuard(roContext),
-      installPlaywrightSsrfGuard(euContext),
+      installPlaywrightSsrfGuard(deContext),
+      installPlaywrightSsrfGuard(frContext),
+      installPlaywrightSsrfGuard(itContext),
+      installPlaywrightSsrfGuard(esContext),
       installPlaywrightSsrfGuard(usContext),
     ]);
 
@@ -146,77 +149,56 @@ async function main() {
       }
     }
 
-    // 2. EUROPE (EU / UK)
-    if (regions.includes("EU") && productType === "physical") {
-      const euPage = await euContext.newPage();
+    // 2. GERMANY (DE)
+    if (regions.includes("DE") && productType === "physical") {
+      const dePage = await deContext.newPage();
       try {
         for (const res of [
           await scrapeAmazonAdapter(
-            euPage,
+            dePage,
             {
               domain: "amazon.de",
               platform: "amazon_eu",
-              regionCode: "EU",
+              regionCode: "DE",
               countryCode: "DE",
               defaultCurrency: "EUR",
-              fulfillment: "Amazon DE / EU",
+              fulfillment: "Amazon DE Marketplace",
               idPrefix: "amzde",
               kl: "de-de",
             },
-            euQuery,
+            deQuery,
             fx,
             nowIso
           ),
-          await scrapeIdealoDeAdapter(euPage, euQuery, fx, nowIso),
+          await scrapeIdealoAdapter(
+            dePage,
+            {
+              domain: "idealo.de",
+              regionCode: "DE",
+              countryCode: "DE",
+              kl: "de-de",
+            },
+            deQuery,
+            fx,
+            nowIso
+          ),
           await scrapeEtsyAdapter(
-            euPage,
-            { regionCode: "EU", countryCode: "DE", defaultCurrency: "EUR", kl: "de-de" },
-            euQuery,
+            dePage,
+            { regionCode: "DE", countryCode: "DE", defaultCurrency: "EUR", kl: "de-de" },
+            deQuery,
             fx,
             nowIso
           ),
           await scrapeEbayAdapter(
-            euPage,
+            dePage,
             {
               domain: "ebay.de",
-              regionCode: "EU",
+              regionCode: "DE",
               countryCode: "DE",
               defaultCurrency: "EUR",
               kl: "de-de",
             },
-            euQuery,
-            fx,
-            nowIso
-          ),
-          await scrapeBolAndAllegroAndWalmartProxy(
-            euPage,
-            {
-              siteDomain: "allegro.pl",
-              platform: "allegro",
-              regionCode: "EU",
-              countryCode: "PL",
-              defaultCurrency: "PLN",
-              kl: "pl-pl",
-              directUrl: `https://allegro.pl/listing?string=${encodeURIComponent(euQuery)}`,
-              fulfillment: "Allegro PL",
-            },
-            euQuery,
-            fx,
-            nowIso
-          ),
-          await scrapeBolAndAllegroAndWalmartProxy(
-            euPage,
-            {
-              siteDomain: "bol.com",
-              platform: "bol",
-              regionCode: "EU",
-              countryCode: "NL",
-              defaultCurrency: "EUR",
-              kl: "nl-nl",
-              directUrl: `https://www.bol.com/nl/nl/s/?searchtext=${encodeURIComponent(euQuery)}`,
-              fulfillment: "Bol.com NL/BE",
-            },
-            euQuery,
+            deQuery,
             fx,
             nowIso
           ),
@@ -225,11 +207,197 @@ async function main() {
           diagnostics.push(res.diagnostic);
         }
       } finally {
-        await euPage.close();
+        await dePage.close();
       }
     }
 
-    // 3. UNITED STATES (US)
+    // 3. FRANCE (FR)
+    if (regions.includes("FR") && productType === "physical") {
+      const frPage = await frContext.newPage();
+      try {
+        for (const res of [
+          await scrapeAmazonAdapter(
+            frPage,
+            {
+              domain: "amazon.fr",
+              platform: "amazon_eu",
+              regionCode: "FR",
+              countryCode: "FR",
+              defaultCurrency: "EUR",
+              fulfillment: "Amazon FR Marketplace",
+              idPrefix: "amzfr",
+              kl: "fr-fr",
+            },
+            frQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeIdealoAdapter(
+            frPage,
+            {
+              domain: "idealo.fr",
+              regionCode: "FR",
+              countryCode: "FR",
+              kl: "fr-fr",
+            },
+            frQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeEtsyAdapter(
+            frPage,
+            { regionCode: "FR", countryCode: "FR", defaultCurrency: "EUR", kl: "fr-fr" },
+            frQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeEbayAdapter(
+            frPage,
+            {
+              domain: "ebay.fr",
+              regionCode: "FR",
+              countryCode: "FR",
+              defaultCurrency: "EUR",
+              kl: "fr-fr",
+            },
+            frQuery,
+            fx,
+            nowIso
+          ),
+        ]) {
+          collected.push(...res.items);
+          diagnostics.push(res.diagnostic);
+        }
+      } finally {
+        await frPage.close();
+      }
+    }
+
+    // 4. ITALY (IT)
+    if (regions.includes("IT") && productType === "physical") {
+      const itPage = await itContext.newPage();
+      try {
+        for (const res of [
+          await scrapeAmazonAdapter(
+            itPage,
+            {
+              domain: "amazon.it",
+              platform: "amazon_eu",
+              regionCode: "IT",
+              countryCode: "IT",
+              defaultCurrency: "EUR",
+              fulfillment: "Amazon IT Marketplace",
+              idPrefix: "amzit",
+              kl: "it-it",
+            },
+            itQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeIdealoAdapter(
+            itPage,
+            {
+              domain: "idealo.it",
+              regionCode: "IT",
+              countryCode: "IT",
+              kl: "it-it",
+            },
+            itQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeEtsyAdapter(
+            itPage,
+            { regionCode: "IT", countryCode: "IT", defaultCurrency: "EUR", kl: "it-it" },
+            itQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeEbayAdapter(
+            itPage,
+            {
+              domain: "ebay.it",
+              regionCode: "IT",
+              countryCode: "IT",
+              defaultCurrency: "EUR",
+              kl: "it-it",
+            },
+            itQuery,
+            fx,
+            nowIso
+          ),
+        ]) {
+          collected.push(...res.items);
+          diagnostics.push(res.diagnostic);
+        }
+      } finally {
+        await itPage.close();
+      }
+    }
+
+    // 5. SPAIN (ES)
+    if (regions.includes("ES") && productType === "physical") {
+      const esPage = await esContext.newPage();
+      try {
+        for (const res of [
+          await scrapeAmazonAdapter(
+            esPage,
+            {
+              domain: "amazon.es",
+              platform: "amazon_eu",
+              regionCode: "ES",
+              countryCode: "ES",
+              defaultCurrency: "EUR",
+              fulfillment: "Amazon ES Marketplace",
+              idPrefix: "amzes",
+              kl: "es-es",
+            },
+            esQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeIdealoAdapter(
+            esPage,
+            {
+              domain: "idealo.es",
+              regionCode: "ES",
+              countryCode: "ES",
+              kl: "es-es",
+            },
+            esQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeEtsyAdapter(
+            esPage,
+            { regionCode: "ES", countryCode: "ES", defaultCurrency: "EUR", kl: "es-es" },
+            esQuery,
+            fx,
+            nowIso
+          ),
+          await scrapeEbayAdapter(
+            esPage,
+            {
+              domain: "ebay.es",
+              regionCode: "ES",
+              countryCode: "ES",
+              defaultCurrency: "EUR",
+              kl: "es-es",
+            },
+            esQuery,
+            fx,
+            nowIso
+          ),
+        ]) {
+          collected.push(...res.items);
+          diagnostics.push(res.diagnostic);
+        }
+      } finally {
+        await esPage.close();
+      }
+    }
+
+    // 6. UNITED STATES (US)
     if (regions.includes("US") && productType === "physical") {
       const usPage = await usContext.newPage();
       try {
@@ -295,10 +463,20 @@ async function main() {
       }
     }
 
-    // 4. SERP PAGES 1-4 INDEPENDENT DTC STOREFRONTS
+    // 6. SERP PAGES 1-4 INDEPENDENT DTC STOREFRONTS (using per-region locale/Accept-Language contexts)
+    const contextsByRegion: Partial<Record<RegionCode, typeof context>> = {
+      RO: roContext,
+      DE: deContext,
+      FR: frContext,
+      IT: itContext,
+      ES: esContext,
+      US: usContext,
+    };
+
     if (includeDtc) {
       const discovery = await discoverIndependentStorefronts({
         context,
+        contextsByRegion,
         query,
         localizedQueriesByRegion,
         regions,
@@ -311,6 +489,7 @@ async function main() {
 
       const dtcRes = await scrapeIndependentDtcFromCandidates({
         context,
+        contextsByRegion,
         candidates: discovery.candidates,
         query,
         productType,
@@ -320,14 +499,17 @@ async function main() {
       });
 
       collected.push(...dtcRes.items);
-      diagnostics.push({
-        source: "independent_dtc_serp",
-        regionCode: regions[0] ?? "US",
-        url: `serp_pages_${minSerpPages}_${maxSerpPages}`,
-        status: dtcRes.items.length > 0 ? "ok" : "empty",
-        extractedCount: dtcRes.items.length,
-        note: `Attempted ${dtcRes.diagnostics.attempted} storefronts across ${regions.join(",")} (SERP pages ${minSerpPages}-${maxSerpPages}); skippedBlocked=${dtcRes.diagnostics.skippedBlocked}`,
-      });
+      for (const reg of regions) {
+        const regStats = dtcRes.diagnostics.byRegion[reg] ?? { attempted: 0, extracted: 0 };
+        diagnostics.push({
+          source: `independent_dtc_serp (${reg})`,
+          regionCode: reg,
+          url: `serp_pages_${minSerpPages}_${maxSerpPages}`,
+          status: regStats.extracted > 0 ? "ok" : "empty",
+          extractedCount: regStats.extracted,
+          note: `Attempted ${regStats.attempted} storefronts in ${reg} (SERP pages ${minSerpPages}-${maxSerpPages})`,
+        });
+      }
 
       writeJsonPretty(path.join(rawDir, "dtc_raw.json"), {
         runId,
@@ -383,6 +565,53 @@ async function main() {
     }
   }
 
+  const regionCoverage = Object.fromEntries(
+    regions.map((code) => {
+      const itemsInRegion = deduped.filter((p) => p.regionCode === code);
+      const marketplaceCount = itemsInRegion.filter(
+        (p) => p.channelType === "marketplace"
+      ).length;
+      const priceComparatorCount = itemsInRegion.filter(
+        (p) => p.channelType === "price_comparator"
+      ).length;
+      const independentDtcCount = itemsInRegion.filter(
+        (p) => p.channelType === "independent_dtc"
+      ).length;
+      const socialCommerceCount = itemsInRegion.filter(
+        (p) => p.channelType === "social_commerce"
+      ).length;
+      const hasMarketplaces = marketplaceCount + priceComparatorCount > 0;
+      const hasDtc = independentDtcCount > 0;
+      const status =
+        itemsInRegion.length === 0
+          ? "missing"
+          : productType === "physical" && hasMarketplaces && (!includeDtc || hasDtc)
+            ? "ok"
+            : productType === "digital_saas" && (!includeDtc || hasDtc)
+              ? "ok"
+              : "partial";
+      return [
+        code,
+        {
+          marketplaceCount,
+          priceComparatorCount,
+          independentDtcCount,
+          socialCommerceCount,
+          total: itemsInRegion.length,
+          status,
+        },
+      ];
+    })
+  );
+
+  for (const [code, cov] of Object.entries(regionCoverage)) {
+    if (cov.status !== "ok") {
+      console.warn(
+        `[regionCoverage] ${code}: status=${cov.status} (marketplaces=${cov.marketplaceCount + cov.priceComparatorCount}, dtc=${cov.independentDtcCount}). Consider passing --query-${code.toLowerCase()} with a localized search term if relevant.`
+      );
+    }
+  }
+
   const outPath = path.join(rawDir, "commerce_raw.json");
   writeJsonPretty(outPath, {
     runId,
@@ -395,6 +624,7 @@ async function main() {
     fxRates: fx,
     scrapedAt: nowIso,
     count: deduped.length,
+    regionCoverage,
     diagnostics,
     serpDiagnostics,
     products: deduped,
@@ -421,11 +651,13 @@ async function main() {
         includeDtc,
         fxSource: fx.source,
         count: deduped.length,
-        byRegion: {
-          RO: deduped.filter((p) => p.regionCode === "RO").length,
-          EU: deduped.filter((p) => p.regionCode === "EU").length,
-          US: deduped.filter((p) => p.regionCode === "US").length,
-        },
+        byRegion: Object.fromEntries(
+          REGION_CODES.map((code) => [
+            code,
+            deduped.filter((p) => p.regionCode === code).length,
+          ])
+        ),
+        regionCoverage,
         byChannel: {
           marketplace: deduped.filter((p) => p.channelType === "marketplace").length,
           price_comparator: deduped.filter((p) => p.channelType === "price_comparator").length,

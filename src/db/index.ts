@@ -41,7 +41,7 @@ export function initializeSqliteSchema(sqlite: Database.Database) {
       slug TEXT NOT NULL UNIQUE,
       query TEXT NOT NULL,
       product_type TEXT NOT NULL,
-      regions_json TEXT NOT NULL DEFAULT '["RO","EU","US"]',
+      regions_json TEXT NOT NULL DEFAULT '["RO","DE","FR","IT","ES","US"]',
       include_dtc INTEGER NOT NULL DEFAULT 1,
       status TEXT NOT NULL,
       progress_percent INTEGER NOT NULL DEFAULT 0,
@@ -141,7 +141,7 @@ export function initializeSqliteSchema(sqlite: Database.Database) {
   `);
 
   addMissingColumns(sqlite, "runs", [
-    { name: "regions_json", sql: `TEXT NOT NULL DEFAULT '["RO","EU","US"]'` },
+    { name: "regions_json", sql: `TEXT NOT NULL DEFAULT '["RO","DE","FR","IT","ES","US"]'` },
     { name: "include_dtc", sql: "INTEGER NOT NULL DEFAULT 1" },
   ]);
 
@@ -163,6 +163,56 @@ export function initializeSqliteSchema(sqlite: Database.Database) {
     { name: "shipping_signals_json", sql: "TEXT" },
     { name: "meta_ad_library_url", sql: "TEXT" },
   ]);
+
+  migrateLegacyEuRegion(sqlite);
+}
+
+function migrateLegacyEuRegion(sqlite: Database.Database) {
+  const hasEuProducts = sqlite
+    .prepare("SELECT 1 FROM products WHERE region_code = 'EU' LIMIT 1")
+    .get();
+  if (hasEuProducts) {
+    sqlite.exec(`
+      UPDATE products
+      SET region_code = CASE
+        WHEN country_code IN ('FR', 'BE') THEN 'FR'
+        WHEN country_code IN ('IT', 'GR') THEN 'IT'
+        WHEN country_code IN ('ES', 'PT') THEN 'ES'
+        ELSE 'DE'
+      END
+      WHERE region_code = 'EU';
+    `);
+  }
+
+  const euRuns = sqlite
+    .prepare(
+      `SELECT id, regions_json FROM runs WHERE regions_json LIKE '%"EU"%'`
+    )
+    .all() as Array<{ id: string; regions_json: string }>;
+
+  if (euRuns.length > 0) {
+    const updateRun = sqlite.prepare(
+      "UPDATE runs SET regions_json = ? WHERE id = ?"
+    );
+    for (const run of euRuns) {
+      try {
+        const parsed = JSON.parse(run.regions_json);
+        if (!Array.isArray(parsed)) continue;
+        const expanded: string[] = [];
+        for (const r of parsed) {
+          if (r === "EU") {
+            expanded.push("DE", "FR", "IT", "ES");
+          } else if (typeof r === "string") {
+            expanded.push(r);
+          }
+        }
+        const deduped = Array.from(new Set(expanded));
+        updateRun.run(JSON.stringify(deduped), run.id);
+      } catch {
+        updateRun.run(JSON.stringify(["RO", "DE", "FR", "IT", "ES", "US"]), run.id);
+      }
+    }
+  }
 }
 
 type DbInstance = {

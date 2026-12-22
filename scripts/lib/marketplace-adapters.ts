@@ -379,14 +379,16 @@ export async function scrapeAmazonAdapter(
         const ratingText =
           el
             .querySelector(
-              '[aria-label*="out of 5 stars"], [aria-label*="von 5 Sternen"], [aria-label*="sur 5"]'
+              '[aria-label*="out of 5 stars"], [aria-label*="von 5 Sternen"], [aria-label*="sur 5"], [aria-label*="su 5 stelle"], [aria-label*="de 5 estrellas"]'
             )
             ?.getAttribute("aria-label") ||
           el.querySelector(".a-icon-alt")?.textContent?.trim() ||
           "";
         const reviewText =
           el
-            .querySelector('[aria-label*="ratings"], [aria-label*="Bewertungen"]')
+            .querySelector(
+              '[aria-label*="ratings"], [aria-label*="Bewertungen"], [aria-label*="évaluations"], [aria-label*="valutazioni"], [aria-label*="valoraciones"]'
+            )
             ?.getAttribute("aria-label") ||
           el.querySelector('a[href*="#customerReviews"] span, span.a-size-base.s-underline-text')
             ?.textContent?.trim() ||
@@ -459,6 +461,9 @@ export async function scrapeAmazonAdapter(
 
     const notes: string[] = [];
     if (filteredIrrelevant > 0) notes.push(`filteredIrrelevant=${filteredIrrelevant}`);
+    if (items.length === 0 && filteredIrrelevant > 0) {
+      notes.push(`try --query-${opts.regionCode.toLowerCase()} with a localized query`);
+    }
     if (geoFxCount > 0) notes.push(`geoCurrencyMismatch=${geoFxCount}`);
 
     return {
@@ -721,7 +726,12 @@ export async function scrapeAltexRoAdapter(
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 14000 });
     await dismissGdprConsent(page);
-    await page.waitForTimeout(1000);
+    await page
+      .waitForSelector("li.Products-item, [data-product-id], article[data-testid]", {
+        timeout: 3500,
+      })
+      .catch(() => {});
+    await page.waitForTimeout(800);
     const html = await page.content();
 
     if (detectAntiBotOrCaptcha(html)) {
@@ -743,9 +753,13 @@ export async function scrapeAltexRoAdapter(
     }
 
     const rawCards = await page.evaluate(() => {
-      const nodes = Array.from(document.querySelectorAll("li.Products-item, [data-product-id]"));
-      return nodes.slice(0, 8).map((el) => {
-        const linkEl = el.querySelector("a.Product-name, h2 a, a[href*='/cpd/']") as HTMLAnchorElement | null;
+      const nodes = Array.from(
+        document.querySelectorAll("li.Products-item, [data-product-id], article[data-testid]")
+      );
+      const fromDom = nodes.slice(0, 10).map((el) => {
+        const linkEl = el.querySelector(
+          "a.Product-name, h2 a, a[href*='/cpd/'], a[href*='/pd/']"
+        ) as HTMLAnchorElement | null;
         const title = linkEl?.textContent?.trim() || "";
         const href = linkEl?.href || "";
         const priceInt = el.querySelector(".Price-int")?.textContent?.replace(/[^\d]/g, "") || "";
@@ -755,6 +769,34 @@ export async function scrapeAltexRoAdapter(
           : el.querySelector(".Price-current, [class*='Price']")?.textContent?.trim() || "";
         return { title, href, priceStr };
       });
+      if (fromDom.some((c) => c.title && c.priceStr)) return fromDom;
+
+      // Fallback: Schema.org JSON-LD ItemList/Product embedded in SSR payload
+      const jsonLdOut: Array<{ title: string; href: string; priceStr: string }> = [];
+      const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+      for (const s of scripts) {
+        try {
+          const parsed = JSON.parse(s.textContent || "");
+          const list = Array.isArray(parsed?.itemListElement) ? parsed.itemListElement : [parsed];
+          for (const entry of list) {
+            const prod = entry?.item || entry;
+            if (!prod || prod["@type"] !== "Product") continue;
+            const offers = Array.isArray(prod.offers) ? prod.offers[0] : prod.offers;
+            const price = offers?.price ?? offers?.lowPrice;
+            const cur = offers?.priceCurrency || "RON";
+            if (prod.name && price !== undefined) {
+              jsonLdOut.push({
+                title: String(prod.name),
+                href: String(prod.url || offers?.url || ""),
+                priceStr: `${price} ${cur}`,
+              });
+            }
+          }
+        } catch {
+          // Skip invalid JSON-LD
+        }
+      }
+      return jsonLdOut.slice(0, 10);
     });
 
     const items: ProductItem[] = [];
@@ -844,7 +886,12 @@ export async function scrapeTrendyolRoAdapter(
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 14000 });
     await dismissGdprConsent(page);
-    await page.waitForTimeout(1000);
+    await page
+      .waitForSelector('.p-card-wrppr, [data-id], [data-testid="product-card"]', {
+        timeout: 3000,
+      })
+      .catch(() => {});
+    await page.waitForTimeout(800);
     const html = await page.content();
 
     if (detectAntiBotOrCaptcha(html)) {
@@ -866,12 +913,17 @@ export async function scrapeTrendyolRoAdapter(
     }
 
     const rawCards = await page.evaluate(() => {
-      const nodes = Array.from(document.querySelectorAll(".p-card-wrppr, [data-id]"));
-      return nodes.slice(0, 8).map((el) => {
+      const nodes = Array.from(
+        document.querySelectorAll('.p-card-wrppr, [data-id], [data-testid="product-card"]')
+      );
+      return nodes.slice(0, 10).map((el) => {
         const linkEl = el.querySelector("a") as HTMLAnchorElement | null;
-        const brand = el.querySelector(".prdct-desc-cntnr-ttl")?.textContent?.trim() || "";
-        const name = el.querySelector(".prdct-desc-cntnr-name")?.textContent?.trim() || "";
-        const priceStr = el.querySelector(".prc-box-dscntd, .price-item")?.textContent?.trim() || "";
+        const brand =
+          el.querySelector(".prdct-desc-cntnr-ttl, [class*='brand']")?.textContent?.trim() || "";
+        const name =
+          el.querySelector(".prdct-desc-cntnr-name, [class*='product-name']")?.textContent?.trim() || "";
+        const priceStr =
+          el.querySelector(".prc-box-dscntd, .price-item, [class*='price']")?.textContent?.trim() || "";
         return {
           title: `${brand} ${name}`.trim(),
           brand,
@@ -960,15 +1012,20 @@ export async function scrapeTrendyolRoAdapter(
 
 export async function scrapeEtsyAdapter(
   page: Page,
-  opts: { regionCode: "EU" | "US"; countryCode: string; defaultCurrency: string; kl: string },
+  opts: { regionCode: RegionCode; countryCode: string; defaultCurrency: string; kl: string },
   query: string,
   fx: FxTable,
   nowIso: string
 ): Promise<{ items: ProductItem[]; diagnostic: SourceDiagnostic }> {
-  const url =
-    opts.regionCode === "EU"
-      ? `https://www.etsy.com/de-en/search?q=${encodeURIComponent(query)}`
-      : `https://www.etsy.com/search?q=${encodeURIComponent(query)}`;
+  const etsyPathByRegion: Record<RegionCode, string> = {
+    RO: "search",
+    DE: "de-en/search",
+    FR: "fr/search",
+    IT: "it/search",
+    ES: "es/search",
+    US: "search",
+  };
+  const url = `https://www.etsy.com/${etsyPathByRegion[opts.regionCode] ?? "search"}?q=${encodeURIComponent(query)}`;
 
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 14000 });
@@ -1092,35 +1149,48 @@ export async function scrapeEtsyAdapter(
   }
 }
 
-export async function scrapeIdealoDeAdapter(
+export async function scrapeIdealoAdapter(
   page: Page,
+  opts: {
+    domain: "idealo.de" | "idealo.fr" | "idealo.it" | "idealo.es";
+    regionCode: RegionCode;
+    countryCode: string;
+    kl: string;
+  },
   query: string,
   fx: FxTable,
   nowIso: string
 ): Promise<{ items: ProductItem[]; diagnostic: SourceDiagnostic }> {
-  const url = `https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=${encodeURIComponent(
+  const pathPrefix = opts.domain === "idealo.de" ? "/preisvergleich" : "";
+  const url = `https://www.${opts.domain}${pathPrefix}/MainSearchProductCategory.html?q=${encodeURIComponent(
     query
   )}`;
+  const idPrefix = `idealo_${opts.countryCode.toLowerCase()}`;
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
     await dismissGdprConsent(page);
-    await page.waitForTimeout(1000);
+    await page
+      .waitForSelector('[data-testid="resultItem"], .sr-resultItemTile', {
+        timeout: 3000,
+      })
+      .catch(() => {});
+    await page.waitForTimeout(800);
     const html = await page.content();
 
     if (detectAntiBotOrCaptcha(html)) {
       return fallbackMarketplaceSearchProxy({
-        siteDomain: "idealo.de",
+        siteDomain: opts.domain,
         platform: "idealo",
         channelType: "price_comparator",
-        regionCode: "EU",
-        countryCode: "DE",
+        regionCode: opts.regionCode,
+        countryCode: opts.countryCode,
         defaultCurrency: "EUR",
-        kl: "de-de",
+        kl: opts.kl,
         query,
         fx,
         nowIso,
-        idPrefix: "idealo",
-        fulfillment: "Idealo.de Comparator",
+        idPrefix,
+        fulfillment: `${opts.domain} Comparator`,
         reason: "captcha_gate",
       });
     }
@@ -1154,7 +1224,7 @@ export async function scrapeIdealoDeAdapter(
       if (!parsed || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
-          idPrefix: "idealo",
+          idPrefix,
           index: i,
           title: c.title,
           brand: "",
@@ -1163,12 +1233,12 @@ export async function scrapeIdealoDeAdapter(
           url: c.href,
           rawPrice: parsed.amount,
           rawCurrency: parsed.currency,
-          regionCode: "EU",
-          countryCode: "DE",
+          regionCode: opts.regionCode,
+          countryCode: opts.countryCode,
           rating: null,
           reviewCount: 0,
-          fulfillment: "Idealo.de EU Comparator",
-          methodology: "Scraped Idealo.de lowest-offer price.",
+          fulfillment: `${opts.domain} ${opts.regionCode} Comparator`,
+          methodology: `Scraped ${opts.domain} lowest-offer price.`,
           fx,
           nowIso,
         })
@@ -1177,18 +1247,18 @@ export async function scrapeIdealoDeAdapter(
 
     if (items.length === 0) {
       return fallbackMarketplaceSearchProxy({
-        siteDomain: "idealo.de",
+        siteDomain: opts.domain,
         platform: "idealo",
         channelType: "price_comparator",
-        regionCode: "EU",
-        countryCode: "DE",
+        regionCode: opts.regionCode,
+        countryCode: opts.countryCode,
         defaultCurrency: "EUR",
-        kl: "de-de",
+        kl: opts.kl,
         query,
         fx,
         nowIso,
-        idPrefix: "idealo",
-        fulfillment: "Idealo.de Comparator",
+        idPrefix,
+        fulfillment: `${opts.domain} Comparator`,
         reason: "empty_dom",
       });
     }
@@ -1196,8 +1266,8 @@ export async function scrapeIdealoDeAdapter(
     return {
       items,
       diagnostic: {
-        source: "idealo.de",
-        regionCode: "EU",
+        source: opts.domain,
+        regionCode: opts.regionCode,
         url,
         status: "ok",
         extractedCount: items.length,
@@ -1205,27 +1275,42 @@ export async function scrapeIdealoDeAdapter(
     };
   } catch {
     return fallbackMarketplaceSearchProxy({
-      siteDomain: "idealo.de",
+      siteDomain: opts.domain,
       platform: "idealo",
       channelType: "price_comparator",
-      regionCode: "EU",
-      countryCode: "DE",
+      regionCode: opts.regionCode,
+      countryCode: opts.countryCode,
       defaultCurrency: "EUR",
-      kl: "de-de",
+      kl: opts.kl,
       query,
       fx,
       nowIso,
-      idPrefix: "idealo",
-      fulfillment: "Idealo.de Comparator",
+      idPrefix,
+      fulfillment: `${opts.domain} Comparator`,
       reason: "timeout_or_error",
     });
   }
 }
 
+export async function scrapeIdealoDeAdapter(
+  page: Page,
+  query: string,
+  fx: FxTable,
+  nowIso: string
+): Promise<{ items: ProductItem[]; diagnostic: SourceDiagnostic }> {
+  return scrapeIdealoAdapter(
+    page,
+    { domain: "idealo.de", regionCode: "DE", countryCode: "DE", kl: "de-de" },
+    query,
+    fx,
+    nowIso
+  );
+}
+
 export async function scrapeEbayAdapter(
   page: Page,
   opts: {
-    domain: "ebay.com" | "ebay.de" | "ebay.co.uk";
+    domain: "ebay.com" | "ebay.de" | "ebay.fr" | "ebay.it" | "ebay.es" | "ebay.co.uk";
     regionCode: RegionCode;
     countryCode: string;
     defaultCurrency: string;
@@ -1241,7 +1326,12 @@ export async function scrapeEbayAdapter(
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
     await dismissGdprConsent(page);
-    await page.waitForTimeout(1000);
+    await page
+      .waitForSelector("ul.srp-results li.s-item, ul.srp-results li.s-card, li.s-item", {
+        timeout: 3000,
+      })
+      .catch(() => {});
+    await page.waitForTimeout(800);
     const html = await page.content();
 
     if (detectAntiBotOrCaptcha(html)) {
@@ -1263,14 +1353,19 @@ export async function scrapeEbayAdapter(
     }
 
     const rawCards = await page.evaluate(() => {
-      const nodes = Array.from(document.querySelectorAll("li.s-item, li.s-card"));
-      return nodes.slice(0, 12).map((el) => {
+      const nodes = Array.from(
+        document.querySelectorAll(
+          "ul.srp-results li.s-item, ul.srp-results li.s-card, li.s-item, li.s-card"
+        )
+      );
+      return nodes.slice(0, 14).map((el) => {
         const title =
-          el.querySelector(".s-item__title, .s-card__title")?.textContent?.trim() || "";
+          el.querySelector(".s-item__title, .s-card__title, [role='heading']")?.textContent?.trim() ||
+          "";
         const priceText =
           el.querySelector(".s-item__price, .s-card__price")?.textContent?.trim() || "";
         const href =
-          (el.querySelector("a.s-item__link, a.s-card__link") as HTMLAnchorElement | null)
+          (el.querySelector("a.s-item__link, a.s-card__link, a[href*='/itm/']") as HTMLAnchorElement | null)
             ?.href || "";
         return { title, priceText, href };
       });
@@ -1279,17 +1374,20 @@ export async function scrapeEbayAdapter(
     const items: ProductItem[] = [];
     for (let i = 0; i < rawCards.length; i++) {
       const c = rawCards[i];
-      if (!c.title || /shop on ebay/i.test(c.title) || !c.href.startsWith("http")) {
+      if (!c.title || /shop on ebay|bei ebay einkaufen|acheter sur ebay/i.test(c.title) || !c.href.startsWith("http")) {
         continue;
       }
-      if (!isRelevantToQuery(query, c.title, c.href, "")) continue;
+      const cleanTitle = c.title
+        .replace(/^(New Listing|Neues Angebot|Nouvelle annonce|Nuova inserzione|Nuevo anuncio)\s*/i, "")
+        .trim();
+      if (!isRelevantToQuery(query, cleanTitle, c.href, "")) continue;
       const parsed = parseLocalizedPrice(c.priceText, opts.defaultCurrency);
       if (!parsed || parsed.amount < 3 || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
           idPrefix: `ebay_${opts.countryCode.toLowerCase()}`,
           index: i,
-          title: c.title.replace(/^New Listing\s*/i, ""),
+          title: cleanTitle,
           brand: "",
           platform: "ebay",
           channelType: "marketplace",

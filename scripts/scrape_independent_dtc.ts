@@ -7,7 +7,7 @@ import {
   normalizePriceWithVat,
   type FxRatesFromEur,
 } from "../src/lib/fx-vat";
-import type { ProductItem, ProductType, RegionCode } from "../src/lib/schema";
+import { REGION_CODES, type ProductItem, type ProductType, type RegionCode } from "../src/lib/schema";
 import { loadFxRatesToUsd, parseLocalizedPrice } from "./lib/currency";
 import { fingerprintStorefront } from "./lib/fingerprint";
 import { dismissGdprConsent } from "./lib/gdpr-dismiss";
@@ -39,6 +39,14 @@ const ADD_TO_CART_CTAS = [
   "in den warenkorb",
   "jetzt kaufen",
   "ajouter au panier",
+  "acheter maintenant",
+  "aggiungi al carrello",
+  "acquista ora",
+  "compra ora",
+  "añadir al carrito",
+  "anadir al carrito",
+  "agregar al carrito",
+  "comprar ahora",
   "kup teraz",
   "in winkelwagen",
 ];
@@ -141,7 +149,7 @@ function isLikelyCategoryUrl(rawUrl: string): boolean {
     const p = new URL(rawUrl).pathname.toLowerCase();
     return (
       p === "/" ||
-      /\/(categorie|category|product-category|collections|categorie-produs|catalog|lampi|lampadare|search|cautare|c)\b/.test(p)
+      /\/(categorie|category|product-category|collections|categorie-produs|catalog|lampi|lampadare|search|cautare|kategorie|suche|produkte|recherche|boutique|produits|categoria|ricerca|prodotti|buscar|productos|tienda|c)\b/.test(p)
     );
   } catch {
     return false;
@@ -416,7 +424,7 @@ function tryTier3AtcProximity(
     const windowText = bodyText
       .slice(Math.max(0, idx - 320), Math.min(bodyText.length, idx + 160))
       .replace(
-        /(?:livrare|transport|shipping|delivery)[^.\n]{0,30}\d+(?:[.,]\d{1,2})?\s*(?:RON|Lei|EUR|€|\$|£)/gi,
+        /(?:livrare|transport|shipping|delivery|versand|livraison|spedizione|env[íi]o)[^.\n]{0,30}\d+(?:[.,]\d{1,2})?\s*(?:RON|Lei|EUR|€|\$|£)/gi,
         ""
       );
     const match = windowText.match(
@@ -536,7 +544,7 @@ async function tryTier4ProductCards(
   const seenTitles = new Set<string>();
   for (const card of cards) {
     if (out.length >= maxProducts * 2) break;
-    if (/livrare|transport|shipping|de la|pan[ăa] la|rrp\s*-?\d+%/i.test(card.priceText)) {
+    if (/livrare|transport|shipping|versand|livraison|spedizione|env[íi]o|de la|pan[ăa] la|à partir de|desde\s|\bab\s+\d|rrp\s*-?\d+%/i.test(card.priceText)) {
       continue;
     }
     const parsed = parseLocalizedPrice(card.priceText, defaultCurrency);
@@ -609,7 +617,7 @@ async function tryTier4DomFallback(
   });
 
   for (const raw of candidates) {
-    if (/livrare|transport|shipping|rate|de la|pan[ăa] la/i.test(raw)) continue;
+    if (/livrare|transport|shipping|versand|livraison|spedizione|env[íi]o|rate|de la|pan[ăa] la|à partir de|desde\s/i.test(raw)) continue;
     // Require an explicit currency symbol/code in fallback DOM text so bare numbers
     // (like "-50%" or filter/coupon badges) are never misread as prices.
     if (!/(?:\bron\b|\blei\b|\beur\b|€|\$|£|zł|\bpln\b|\busd\b)/i.test(raw)) continue;
@@ -634,6 +642,7 @@ async function tryTier4DomFallback(
 
 export async function scrapeIndependentDtcFromCandidates(params: {
   context: BrowserContext;
+  contextsByRegion?: Partial<Record<RegionCode, BrowserContext>>;
   candidates: SerpCandidate[];
   query?: string;
   productType: ProductType;
@@ -646,19 +655,33 @@ export async function scrapeIndependentDtcFromCandidates(params: {
     attempted: number;
     extracted: number;
     skippedBlocked: number;
+    byRegion: Partial<Record<RegionCode, { attempted: number; extracted: number }>>;
     candidates: DtcCandidateDiagnostic[];
   };
 }> {
   const items: ProductItem[] = [];
   const candidateLogs: DtcCandidateDiagnostic[] = [];
+  const byRegion: Partial<Record<RegionCode, { attempted: number; extracted: number }>> = {};
   let attempted = 0;
   let skippedBlocked = 0;
-  const page = await params.context.newPage();
+  const pageCache = new Map<BrowserContext, Page>();
+  const getPageForRegion = async (region: RegionCode): Promise<Page> => {
+    const ctx = params.contextsByRegion?.[region] ?? params.context;
+    const existing = pageCache.get(ctx);
+    if (existing) return existing;
+    const created = await ctx.newPage();
+    pageCache.set(ctx, created);
+    return created;
+  };
 
   try {
     for (let i = 0; i < params.candidates.length; i++) {
       const candidate = params.candidates[i];
+      const page = await getPageForRegion(candidate.regionCode);
       attempted++;
+      const regStats = byRegion[candidate.regionCode] ?? { attempted: 0, extracted: 0 };
+      regStats.attempted++;
+      byRegion[candidate.regionCode] = regStats;
       try {
         const response = await page.goto(candidate.url, {
           waitUntil: "domcontentloaded",
@@ -826,12 +849,11 @@ export async function scrapeIndependentDtcFromCandidates(params: {
         }
 
         const countryCode = effectiveCountry;
-        const regionCode =
-          countryCode === "RO"
-            ? "RO"
-            : countryCode === "US"
-              ? "US"
-              : "EU";
+        const regionCode: RegionCode = (REGION_CODES as readonly string[]).includes(
+          countryCode
+        )
+          ? (countryCode as RegionCode)
+          : candidate.regionCode;
 
         const hostBrand = new URL(candidate.url).hostname
           .replace(/^www\./, "")
@@ -920,13 +942,17 @@ export async function scrapeIndependentDtcFromCandidates(params: {
             scrapedAt: params.nowIso,
           });
         }
+        const extractedForCandidate = Math.max(0, relevantList.length - skippedUnknownFx);
+        const regStatsAfter = byRegion[candidate.regionCode] ?? { attempted: 0, extracted: 0 };
+        regStatsAfter.extracted += extractedForCandidate;
+        byRegion[candidate.regionCode] = regStatsAfter;
         candidateLogs.push({
           regionCode: candidate.regionCode,
           url: candidate.url,
           serpPage: candidate.serpPage ?? 1,
           engine: candidate.engine ?? "serp",
-          status: relevantList.length - skippedUnknownFx > 0 ? "extracted" : "no_price_found",
-          extractedCount: Math.max(0, relevantList.length - skippedUnknownFx),
+          status: extractedForCandidate > 0 ? "extracted" : "no_price_found",
+          extractedCount: extractedForCandidate,
           tier: relevantList[0]?.tier,
           ...(skippedUnknownFx > 0 ? { note: `Skipped ${skippedUnknownFx} item(s) with unsupported FX currency` } : {}),
         });
@@ -943,7 +969,9 @@ export async function scrapeIndependentDtcFromCandidates(params: {
       }
     }
   } finally {
-    await page.close();
+    await Promise.allSettled(
+      Array.from(pageCache.values()).map((p) => p.close())
+    );
   }
 
   return {
@@ -952,6 +980,7 @@ export async function scrapeIndependentDtcFromCandidates(params: {
       attempted,
       extracted: items.length,
       skippedBlocked,
+      byRegion,
       candidates: candidateLogs,
     },
   };
@@ -977,7 +1006,7 @@ async function main() {
   const query = flags.query;
   if (!query) {
     console.error(
-      'Usage: npx tsx scripts/scrape_independent_dtc.ts --query "<query>" [--regions=RO,EU,US] [--runId run_...]'
+      'Usage: npx tsx scripts/scrape_independent_dtc.ts --query "<query>" [--regions=RO,DE,FR,IT,ES,US] [--runId run_...]'
     );
     process.exit(1);
   }
@@ -996,14 +1025,45 @@ async function main() {
   const fx = await loadFxRatesToUsd();
   const browser = await launchBrowser();
   try {
-    const context = await browser.newContext({
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      viewport: { width: 1280, height: 800 },
-    });
-    await installPlaywrightSsrfGuard(context);
+    const userAgent =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    const makeCtx = (locale?: string, acceptLanguage?: string) =>
+      browser.newContext({
+        userAgent,
+        viewport: { width: 1280, height: 800 },
+        ...(locale ? { locale } : {}),
+        ...(acceptLanguage ? { extraHTTPHeaders: { "Accept-Language": acceptLanguage } } : {}),
+      });
+    const [context, roContext, deContext, frContext, itContext, esContext, usContext] =
+      await Promise.all([
+        makeCtx(),
+        makeCtx("ro-RO", "ro-RO,ro;q=0.9,en;q=0.7"),
+        makeCtx("de-DE", "de-DE,de;q=0.9,en;q=0.7"),
+        makeCtx("fr-FR", "fr-FR,fr;q=0.9,en;q=0.7"),
+        makeCtx("it-IT", "it-IT,it;q=0.9,en;q=0.7"),
+        makeCtx("es-ES", "es-ES,es;q=0.9,en;q=0.7"),
+        makeCtx("en-US", "en-US,en;q=0.9"),
+      ]);
+    await Promise.all([
+      installPlaywrightSsrfGuard(context),
+      installPlaywrightSsrfGuard(roContext),
+      installPlaywrightSsrfGuard(deContext),
+      installPlaywrightSsrfGuard(frContext),
+      installPlaywrightSsrfGuard(itContext),
+      installPlaywrightSsrfGuard(esContext),
+      installPlaywrightSsrfGuard(usContext),
+    ]);
+    const contextsByRegion: Partial<Record<RegionCode, BrowserContext>> = {
+      RO: roContext,
+      DE: deContext,
+      FR: frContext,
+      IT: itContext,
+      ES: esContext,
+      US: usContext,
+    };
     const discovery = await discoverIndependentStorefronts({
       context,
+      contextsByRegion,
       query,
       localizedQueriesByRegion,
       regions,
@@ -1014,6 +1074,7 @@ async function main() {
     });
     const res = await scrapeIndependentDtcFromCandidates({
       context,
+      contextsByRegion,
       candidates: discovery.candidates,
       query,
       productType,

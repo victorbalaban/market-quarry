@@ -50,6 +50,27 @@ const EXCLUDED_DOMAINS = [
   "skroutz.",
   "price.ro",
   "ceneo.pl",
+  "fnac.",
+  "cdiscount.com",
+  "darty.com",
+  "boulanger.com",
+  "leboncoin.fr",
+  "manomano.",
+  "rakuten.",
+  "leroymerlin.",
+  "mediamarkt.",
+  "mediaworld.it",
+  "otto.de",
+  "kaufland.",
+  "geizhals.",
+  "check24.",
+  "subito.it",
+  "trovaprezzi.it",
+  "eprice.it",
+  "elcorteingles.es",
+  "pccomponentes.com",
+  "wallapop.com",
+  "carrefour.",
   "duckduckgo.com",
   "bing.com",
   "microsoft.com",
@@ -91,6 +112,19 @@ const STOP_WORDS = new Set([
   "acheter",
   "prix",
   "tarif",
+  "boutique",
+  "france",
+  "acquistare",
+  "comprare",
+  "prezzo",
+  "prezzi",
+  "negozio",
+  "italia",
+  "comprar",
+  "precio",
+  "precios",
+  "tienda",
+  "espana",
   "buy",
   "price",
   "pricing",
@@ -115,10 +149,29 @@ const STOP_WORDS = new Set([
   "der",
   "die",
   "das",
+  "fur",
+  "fuer",
   "pour",
   "avec",
   "les",
   "des",
+  "dans",
+  "sur",
+  "de",
+  "di",
+  "per",
+  "con",
+  "del",
+  "della",
+  "degli",
+  "delle",
+  "para",
+  "las",
+  "los",
+  "una",
+  "uno",
+  "che",
+  "por",
 ]);
 
 export function normalizeAsciiLower(input: string): string {
@@ -236,34 +289,120 @@ export function buildLocalizedCommercialQueries(
     }
   }
 
-  if (regions.includes("EU")) {
-    const euBase = localizedQueriesByRegion?.EU || baseQuery;
+  if (regions.includes("DE")) {
+    const deBase = localizedQueriesByRegion?.DE || baseQuery;
     configs.push({
-      regionCode: "EU",
+      regionCode: "DE",
       countryCode: "DE",
       defaultCurrency: "EUR",
       kl: "de-de",
       hl: "de",
       gl: "de",
-      baseMatchQuery: euBase,
+      baseMatchQuery: deBase,
       localizedQuery:
         productType === "physical"
-          ? `${euBase} kaufen`
-          : `${euBase} preise`,
+          ? `${deBase} kaufen`
+          : `${deBase} preise`,
     });
+    if (productType === "physical") {
+      configs.push({
+        regionCode: "DE",
+        countryCode: "DE",
+        defaultCurrency: "EUR",
+        kl: "de-de",
+        hl: "de",
+        gl: "de",
+        baseMatchQuery: deBase,
+        localizedQuery: `${deBase} shop`,
+      });
+    }
+  }
+
+  if (regions.includes("FR")) {
+    const frBase = localizedQueriesByRegion?.FR || baseQuery;
     configs.push({
-      regionCode: "EU",
+      regionCode: "FR",
       countryCode: "FR",
       defaultCurrency: "EUR",
       kl: "fr-fr",
       hl: "fr",
       gl: "fr",
-      baseMatchQuery: euBase,
+      baseMatchQuery: frBase,
       localizedQuery:
         productType === "physical"
-          ? `${euBase} acheter`
-          : `${euBase} tarif`,
+          ? `${frBase} acheter`
+          : `${frBase} tarif`,
     });
+    if (productType === "physical") {
+      configs.push({
+        regionCode: "FR",
+        countryCode: "FR",
+        defaultCurrency: "EUR",
+        kl: "fr-fr",
+        hl: "fr",
+        gl: "fr",
+        baseMatchQuery: frBase,
+        localizedQuery: `${frBase} boutique`,
+      });
+    }
+  }
+
+  if (regions.includes("IT")) {
+    const itBase = localizedQueriesByRegion?.IT || baseQuery;
+    configs.push({
+      regionCode: "IT",
+      countryCode: "IT",
+      defaultCurrency: "EUR",
+      kl: "it-it",
+      hl: "it",
+      gl: "it",
+      baseMatchQuery: itBase,
+      localizedQuery:
+        productType === "physical"
+          ? `${itBase} acquistare`
+          : `${itBase} prezzo`,
+    });
+    if (productType === "physical") {
+      configs.push({
+        regionCode: "IT",
+        countryCode: "IT",
+        defaultCurrency: "EUR",
+        kl: "it-it",
+        hl: "it",
+        gl: "it",
+        baseMatchQuery: itBase,
+        localizedQuery: `${itBase} negozio`,
+      });
+    }
+  }
+
+  if (regions.includes("ES")) {
+    const esBase = localizedQueriesByRegion?.ES || baseQuery;
+    configs.push({
+      regionCode: "ES",
+      countryCode: "ES",
+      defaultCurrency: "EUR",
+      kl: "es-es",
+      hl: "es",
+      gl: "es",
+      baseMatchQuery: esBase,
+      localizedQuery:
+        productType === "physical"
+          ? `${esBase} comprar`
+          : `${esBase} precio`,
+    });
+    if (productType === "physical") {
+      configs.push({
+        regionCode: "ES",
+        countryCode: "ES",
+        defaultCurrency: "EUR",
+        kl: "es-es",
+        hl: "es",
+        gl: "es",
+        baseMatchQuery: esBase,
+        localizedQuery: `${esBase} tienda`,
+      });
+    }
   }
 
   if (regions.includes("US")) {
@@ -278,9 +417,21 @@ export function buildLocalizedCommercialQueries(
       baseMatchQuery: usBase,
       localizedQuery:
         productType === "physical"
-          ? `${usBase} buy price`
+          ? `${usBase} buy`
           : `${usBase} pricing`,
     });
+    if (productType === "physical") {
+      configs.push({
+        regionCode: "US",
+        countryCode: "US",
+        defaultCurrency: "USD",
+        kl: "us-en",
+        hl: "en",
+        gl: "us",
+        baseMatchQuery: usBase,
+        localizedQuery: `${usBase} shop`,
+      });
+    }
   }
 
   return configs;
@@ -344,8 +495,46 @@ async function dismissGoogleConsentIfPresent(page: Page): Promise<void> {
   await dismissGdprConsent(page);
 }
 
+const LOCAL_TLDS_BY_REGION: Record<RegionCode, string[]> = {
+  RO: [".ro"],
+  DE: [".de", ".at", ".ch"],
+  FR: [".fr", ".be"],
+  IT: [".it"],
+  ES: [".es", ".pt"],
+  US: [".com", ".us"],
+};
+
+const STRICT_COUNTRY_TLDS: Array<{ tld: string; region: RegionCode }> = [
+  { tld: ".ro", region: "RO" },
+  { tld: ".de", region: "DE" },
+  { tld: ".fr", region: "FR" },
+  { tld: ".it", region: "IT" },
+  { tld: ".es", region: "ES" },
+];
+
+const PRIMARY_COUNTRY_TLD_BY_REGION: Partial<Record<RegionCode, string>> = {
+  RO: ".ro",
+  DE: ".de",
+  FR: ".fr",
+  IT: ".it",
+  ES: ".es",
+};
+
+function isLocalTldForRegion(host: string, region: RegionCode): boolean {
+  const lower = host.toLowerCase();
+  return LOCAL_TLDS_BY_REGION[region].some((tld) => lower.endsWith(tld));
+}
+
+function isForeignCountryTldForRegion(host: string, region: RegionCode): boolean {
+  const lower = host.toLowerCase();
+  return STRICT_COUNTRY_TLDS.some(
+    (entry) => entry.region !== region && lower.endsWith(entry.tld)
+  );
+}
+
 export async function discoverIndependentStorefronts(params: {
   context: BrowserContext;
+  contextsByRegion?: Partial<Record<RegionCode, BrowserContext>>;
   query: string;
   localizedQueriesByRegion?: Partial<Record<RegionCode, string>>;
   regions: RegionCode[];
@@ -374,7 +563,9 @@ export async function discoverIndependentStorefronts(params: {
   const seenUrlKeys = new Set<string>();
   const hostCounts = new Map<string, number>();
   const regionCounts = new Map<RegionCode, number>();
+  const regionLocalCounts = new Map<RegionCode, number>();
   const diagnostics: SerpQueryDiagnostic[] = [];
+  let googleGloballyBlocked = false;
 
   const tryAddLink = (opts: {
     href: string;
@@ -392,6 +583,8 @@ export async function discoverIndependentStorefronts(params: {
 
     const keyInfo = canonicalUrlKey(opts.href);
     if (!keyInfo) return 0;
+    // Prevent a country-specific storefront (e.g. .fr) from being mislabeled under another country (e.g. DE)
+    if (isForeignCountryTldForRegion(keyInfo.host, opts.qCfg.regionCode)) return 0;
     if (seenUrlKeys.has(keyInfo.urlKey)) return 0;
     const countForHost = hostCounts.get(keyInfo.host) ?? 0;
     if (countForHost >= maxPerHost) return 0;
@@ -399,6 +592,12 @@ export async function discoverIndependentStorefronts(params: {
     seenUrlKeys.add(keyInfo.urlKey);
     hostCounts.set(keyInfo.host, countForHost + 1);
     regionCounts.set(opts.qCfg.regionCode, curRegionCount + 1);
+    if (isLocalTldForRegion(keyInfo.host, opts.qCfg.regionCode)) {
+      regionLocalCounts.set(
+        opts.qCfg.regionCode,
+        (regionLocalCounts.get(opts.qCfg.regionCode) ?? 0) + 1
+      );
+    }
 
     candidates.push({
       title: opts.title || keyInfo.host,
@@ -415,16 +614,26 @@ export async function discoverIndependentStorefronts(params: {
     return 1;
   };
 
-  const page = await params.context.newPage();
-  try {
-    for (const qCfg of queries) {
-      let added = 0;
-      let pagesChecked = 0;
-      let engineUsed = "google_serp";
-      let googleBlocked = false;
-      let note: string | undefined;
+  const pageCache = new Map<BrowserContext, Page>();
+  const getPageForRegion = async (region: RegionCode): Promise<Page> => {
+    const ctx = params.contextsByRegion?.[region] ?? params.context;
+    const existing = pageCache.get(ctx);
+    if (existing) return existing;
+    const created = await ctx.newPage();
+    pageCache.set(ctx, created);
+    return created;
+  };
 
-      // 1. Primary: Google SERP (at least minPages=2, up to maxPages=4)
+  const runSerpQuery = async (qCfg: (typeof queries)[number]) => {
+    const page = await getPageForRegion(qCfg.regionCode);
+    let added = 0;
+    let pagesChecked = 0;
+    let engineUsed = "google_serp";
+    let googleBlocked = googleGloballyBlocked;
+    let note: string | undefined;
+
+    // 1. Primary: Google SERP (skipped immediately if already gated earlier in this run)
+    if (!googleGloballyBlocked) {
       for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
         if (pageIdx >= minPages && added >= maxPerRegion) break;
         const start = pageIdx * 10;
@@ -442,6 +651,7 @@ export async function discoverIndependentStorefronts(params: {
           const html = await page.content();
           if (currentUrl.includes("/sorry/") || detectAntiBotOrCaptcha(html)) {
             googleBlocked = true;
+            googleGloballyBlocked = true;
             note = `Google SERP gated by anti-bot/CAPTCHA on page ${pageIdx + 1}; falling back.`;
             break;
           }
@@ -492,133 +702,184 @@ export async function discoverIndependentStorefronts(params: {
           break;
         }
       }
+    } else {
+      note = "Skipped Google SERP (gated earlier in run); used fallback engine.";
+    }
 
-      // 2. Fallback 1: DuckDuckGo SERP (scoped to organic results + snippets, paginated up to maxPages)
-      if (added === 0 && (regionCounts.get(qCfg.regionCode) ?? 0) < maxPerRegion) {
-        engineUsed = "duckduckgo_serp";
-        let ddgPages = 0;
-        try {
-          const ddgUrl = `https://duckduckgo.com/?q=${encodeURIComponent(
-            qCfg.localizedQuery
-          )}&kl=${qCfg.kl}&ia=web`;
-          await page.goto(ddgUrl, { waitUntil: "domcontentloaded", timeout: 12000 });
-          await page.waitForTimeout(2000);
-
-          for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
-            ddgPages++;
-            const rawLinks = await page.evaluate(() => {
-              const anchors = Array.from(
-                document.querySelectorAll(
-                  'a[data-testid="result-title-a"], article h2 a, a.result__a'
-                )
-              );
-              return anchors.map((a) => {
-                const container = a.closest("article, li, div.result");
-                const snippetEl = container?.querySelector(
-                  '[data-result="snippet"], .result__snippet, [class*="snippet"]'
-                );
-                return {
-                  href: (a as HTMLAnchorElement).href,
-                  title: (a.textContent || "").replace(/\s+/g, " ").trim(),
-                  snippet: (snippetEl?.textContent || "")
-                    .replace(/\s+/g, " ")
-                    .trim()
-                    .slice(0, 260),
-                };
-              });
-            });
-
-            for (const link of rawLinks) {
-              added += tryAddLink({
-                href: link.href,
-                title: link.title,
-                snippet: link.snippet,
-                qCfg,
-                serpPage: pageIdx + 1,
-                engine: "duckduckgo_serp",
-              });
-            }
-
-            if (pageIdx + 1 >= minPages && (regionCounts.get(qCfg.regionCode) ?? 0) >= maxPerRegion) break;
-            const moreBtn = page.locator("button#more-results, a.result--more__btn").first();
-            if ((await moreBtn.count()) > 0 && (await moreBtn.isVisible({ timeout: 500 }))) {
-              await moreBtn.click({ timeout: 1500 });
-              await page.waitForTimeout(1600);
-            } else {
-              break;
-            }
-          }
-        } catch {
-          // Fall through to Bing fallback
-        }
-        pagesChecked = Math.max(pagesChecked, ddgPages);
-      }
-
-      // 3. Fallback 2: Bing SERP (at least minPages=2, up to maxPages=4; no site:.ro lock so .com RO DTC stores are kept)
-      if (added === 0 && (regionCounts.get(qCfg.regionCode) ?? 0) < maxPerRegion) {
-        engineUsed = "bing_serp_fallback";
-        let bingPages = 0;
-        const bingQ = qCfg.localizedQuery;
+    // 2. Fallback 1: DuckDuckGo SERP (locale-scoped via kl, paginated up to maxPages)
+    if (added === 0 && (regionCounts.get(qCfg.regionCode) ?? 0) < maxPerRegion) {
+      engineUsed = "duckduckgo_serp";
+      let ddgPages = 0;
+      try {
+        const ddgUrl = `https://duckduckgo.com/?q=${encodeURIComponent(
+          qCfg.localizedQuery
+        )}&kl=${qCfg.kl}&ia=web`;
+        await page.goto(ddgUrl, { waitUntil: "domcontentloaded", timeout: 12000 });
+        await page.waitForTimeout(2000);
 
         for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
-          if (pageIdx >= minPages && (regionCounts.get(qCfg.regionCode) ?? 0) >= maxPerRegion) break;
-          const first = pageIdx * 10 + 1;
-          try {
-            const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(bingQ)}&first=${first}`;
-            await page.goto(bingUrl, { waitUntil: "domcontentloaded", timeout: 12000 });
-            await page.waitForTimeout(1400);
-            bingPages++;
-
-            const bingLinks = await page.evaluate(() =>
-              Array.from(document.querySelectorAll(".b_algo")).map((el) => {
-                const a = el.querySelector("h2 a") as HTMLAnchorElement | null;
-                const p = el.querySelector(".b_caption p, p");
-                return {
-                  href: a?.href || "",
-                  title: (a?.textContent || "").replace(/\s+/g, " ").trim(),
-                  snippet: (p?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 260),
-                };
-              })
+          ddgPages++;
+          const rawLinks = await page.evaluate(() => {
+            const anchors = Array.from(
+              document.querySelectorAll(
+                'a[data-testid="result-title-a"], article h2 a, a.result__a'
+              )
             );
+            return anchors.map((a) => {
+              const container = a.closest("article, li, div.result");
+              const snippetEl = container?.querySelector(
+                '[data-result="snippet"], .result__snippet, [class*="snippet"]'
+              );
+              return {
+                href: (a as HTMLAnchorElement).href,
+                title: (a.textContent || "").replace(/\s+/g, " ").trim(),
+                snippet: (snippetEl?.textContent || "")
+                  .replace(/\s+/g, " ")
+                  .trim()
+                  .slice(0, 260),
+              };
+            });
+          });
 
-            let pageAdded = 0;
-            for (const link of bingLinks) {
-              if (!link.href) continue;
-              const resolvedUrl = decodeBingTrackingUrl(link.href);
-              const inc = tryAddLink({
-                href: resolvedUrl,
-                title: link.title,
-                snippet: link.snippet,
-                qCfg,
-                serpPage: pageIdx + 1,
-                engine: "bing_serp_fallback",
-              });
-              added += inc;
-              pageAdded += inc;
-            }
+          for (const link of rawLinks) {
+            added += tryAddLink({
+              href: link.href,
+              title: link.title,
+              snippet: link.snippet,
+              qCfg,
+              serpPage: pageIdx + 1,
+              engine: "duckduckgo_serp",
+            });
+          }
 
-            if (bingLinks.length === 0) break;
-            if (pageIdx + 1 >= minPages && pageAdded === 0 && added > 0) break;
-          } catch {
+          if (pageIdx + 1 >= minPages && (regionCounts.get(qCfg.regionCode) ?? 0) >= maxPerRegion) break;
+          const moreBtn = page.locator("button#more-results, a.result--more__btn").first();
+          if ((await moreBtn.count()) > 0 && (await moreBtn.isVisible({ timeout: 500 }))) {
+            await moreBtn.click({ timeout: 1500 });
+            await page.waitForTimeout(1600);
+          } else {
             break;
           }
         }
-        pagesChecked = Math.max(pagesChecked, bingPages);
+      } catch {
+        // Fall through to Bing fallback
       }
+      pagesChecked = Math.max(pagesChecked, ddgPages);
+    }
 
-      diagnostics.push({
-        regionCode: qCfg.regionCode,
-        localizedQuery: qCfg.localizedQuery,
-        engine: engineUsed,
-        status: added > 0 ? "ok" : googleBlocked ? "blocked" : "empty",
-        foundCount: added,
-        pagesChecked,
-        ...(note ? { note } : {}),
-      });
+    // 3. Fallback 2: Bing SERP (locale-scoped via cc/setlang, paginated up to maxPages)
+    if (added === 0 && (regionCounts.get(qCfg.regionCode) ?? 0) < maxPerRegion) {
+      engineUsed = "bing_serp_fallback";
+      let bingPages = 0;
+      const bingQ = qCfg.localizedQuery;
+
+      for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
+        if (pageIdx >= minPages && (regionCounts.get(qCfg.regionCode) ?? 0) >= maxPerRegion) break;
+        const first = pageIdx * 10 + 1;
+        try {
+          const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(
+            bingQ
+          )}&cc=${qCfg.gl.toUpperCase()}&setlang=${qCfg.hl}&first=${first}`;
+          await page.goto(bingUrl, { waitUntil: "domcontentloaded", timeout: 12000 });
+          await page.waitForTimeout(1400);
+          bingPages++;
+
+          const bingLinks = await page.evaluate(() =>
+            Array.from(document.querySelectorAll(".b_algo")).map((el) => {
+              const a = el.querySelector("h2 a") as HTMLAnchorElement | null;
+              const p = el.querySelector(".b_caption p, p");
+              return {
+                href: a?.href || "",
+                title: (a?.textContent || "").replace(/\s+/g, " ").trim(),
+                snippet: (p?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 260),
+              };
+            })
+          );
+
+          let pageAdded = 0;
+          for (const link of bingLinks) {
+            if (!link.href) continue;
+            const resolvedUrl = decodeBingTrackingUrl(link.href);
+            const inc = tryAddLink({
+              href: resolvedUrl,
+              title: link.title,
+              snippet: link.snippet,
+              qCfg,
+              serpPage: pageIdx + 1,
+              engine: "bing_serp_fallback",
+            });
+            added += inc;
+            pageAdded += inc;
+          }
+
+          if (bingLinks.length === 0) break;
+          if (pageIdx + 1 >= minPages && pageAdded === 0 && added > 0) break;
+        } catch {
+          break;
+        }
+      }
+      pagesChecked = Math.max(pagesChecked, bingPages);
+    }
+
+    diagnostics.push({
+      regionCode: qCfg.regionCode,
+      localizedQuery: qCfg.localizedQuery,
+      engine: engineUsed,
+      status: added > 0 ? "ok" : googleBlocked ? "blocked" : "empty",
+      foundCount: added,
+      pagesChecked,
+      ...(note ? { note } : {}),
+    });
+  };
+
+  try {
+    for (const qCfg of queries) {
+      await runSerpQuery(qCfg);
+    }
+
+    // 4. Local-TLD boost pass: ensure country regions with <3 local-TLD DTC hits run a targeted site:.tld query
+    if (params.productType === "physical") {
+      for (const region of params.regions) {
+        const tld = PRIMARY_COUNTRY_TLD_BY_REGION[region];
+        if (!tld) continue;
+        if ((regionLocalCounts.get(region) ?? 0) >= 3) continue;
+        if ((regionCounts.get(region) ?? 0) >= maxPerRegion) continue;
+        const baseForRegion = params.localizedQueriesByRegion?.[region] || params.query;
+        const tldQuery = `site:${tld} ${baseForRegion}`;
+        const proto = queries.find((q) => q.regionCode === region);
+        if (!proto) continue;
+        await runSerpQuery({
+          ...proto,
+          baseMatchQuery: baseForRegion,
+          localizedQuery: tldQuery,
+        });
+      }
     }
   } finally {
-    await page.close();
+    await Promise.allSettled(
+      Array.from(pageCache.values()).map((p) => p.close())
+    );
   }
+
+  // Prioritize local-TLD storefronts first within each region so local DTC is always scraped before global .com fallbacks
+  candidates.sort((a, b) => {
+    if (a.regionCode !== b.regionCode) return 0;
+    const aLocal = (() => {
+      try {
+        return isLocalTldForRegion(new URL(a.url).hostname, a.regionCode) ? 0 : 1;
+      } catch {
+        return 1;
+      }
+    })();
+    const bLocal = (() => {
+      try {
+        return isLocalTldForRegion(new URL(b.url).hostname, b.regionCode) ? 0 : 1;
+      } catch {
+        return 1;
+      }
+    })();
+    return aLocal - bLocal;
+  });
 
   return { candidates, diagnostics };
 }

@@ -55,9 +55,9 @@ type TypeFilter = "all" | "physical" | "digital_saas";
 type StatusFilter = "all" | "completed" | "active" | "failed";
 
 const DEFAULT_COMMAND =
-  '/marketquarry "<niche>" --regions=RO,EU,US --include-dtc=true';
+  '/marketquarry "<niche>" --regions=RO,DE,FR,IT,ES,US --include-dtc=true';
 const DEMO_COMMAND =
-  '/marketquarry "portable espresso maker" --regions=RO,EU,US --include-dtc=true';
+  '/marketquarry "portable espresso maker" --regions=RO,DE,FR,IT,ES,US --include-dtc=true';
 
 function formatMoney(n: number | null, currency: "USD" | "EUR") {
   if (n === null) return "—";
@@ -365,8 +365,8 @@ export function DashboardHomeClient({ runs }: { runs: RunSummary[] }) {
               No research runs yet
             </CardTitle>
             <CardDescription className="mx-auto max-w-md">
-              Run the slash command inside your AI coding editor to scrape RO, EU,
-              and US marketplaces and commit a verified report to SQLite.
+              Run the slash command inside your AI coding editor to scrape RO, DE,
+              FR, IT, ES, and US marketplaces and commit a verified report to SQLite.
             </CardDescription>
           </CardHeader>
           <CardContent className="mx-auto w-full max-w-lg">

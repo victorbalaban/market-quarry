@@ -52,14 +52,19 @@ import {
   runPayloadToMarkdown,
   triggerBrowserDownload,
 } from "@/lib/exporters";
-import type { MarketRunPayload, RunStage, StageHistoryEntry } from "@/lib/schema";
+import {
+  REGION_CODES,
+  type MarketRunPayload,
+  type RunStage,
+  type StageHistoryEntry,
+} from "@/lib/schema";
 
 interface RunStatusSnapshot {
   id: string;
   slug: string;
   query: string;
   productType: "physical" | "digital_saas";
-  regions?: Array<"RO" | "EU" | "US">;
+  regions?: RegionCode[];
   includeDtc?: boolean;
   status: RunStage;
   progressPercent: number;
@@ -98,14 +103,25 @@ export function RunDashboardClient({ status, payload }: RunDashboardClientProps)
   const [provenanceTarget, setProvenanceTarget] =
     useState<ProvenanceTarget | null>(null);
 
-  const hasRoOrEu = Boolean(
-    payload?.products.some((p) => p.regionCode === "RO" || p.regionCode === "EU")
+  const hasVatRegion = Boolean(
+    payload?.products.some((p) => p.regionCode !== "US")
   );
+  const availableRegions = useMemo<RegionCode[]>(() => {
+    const present = new Set<RegionCode>();
+    for (const r of payload?.regions ?? status.regions ?? []) {
+      present.add(r);
+    }
+    for (const p of payload?.products ?? []) {
+      present.add(p.regionCode);
+    }
+    const ordered = REGION_CODES.filter((code) => present.has(code));
+    return ordered.length > 0 ? ordered : [...REGION_CODES];
+  }, [payload?.regions, payload?.products, status.regions]);
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
   const [displayCurrency, setDisplayCurrency] = useState<DisplayCurrency>(
-    hasRoOrEu ? "EUR" : "USD"
+    hasVatRegion ? "EUR" : "USD"
   );
-  const [taxMode, setTaxMode] = useState<TaxMode>(hasRoOrEu ? "net" : "gross");
+  const [taxMode, setTaxMode] = useState<TaxMode>(hasVatRegion ? "net" : "gross");
   const [selectedRegions, setSelectedRegions] = useState<RegionCode[]>([]);
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>("ALL");
   const [exportedKind, setExportedKind] = useState<"csv" | "md" | null>(null);
@@ -157,7 +173,9 @@ export function RunDashboardClient({ status, payload }: RunDashboardClientProps)
       if (regParam) {
         const parsed = regParam
           .split(",")
-          .filter((r): r is RegionCode => r === "RO" || r === "EU" || r === "US");
+          .filter((r): r is RegionCode =>
+            (REGION_CODES as readonly string[]).includes(r)
+          );
         setSelectedRegions(parsed);
       }
       const chParam = params.get("ch");
@@ -605,7 +623,7 @@ export function RunDashboardClient({ status, payload }: RunDashboardClientProps)
                             }
                             className="border-0 bg-transparent p-0"
                           >
-                            {(["RO", "EU", "US"] as const).map((reg) => (
+                            {availableRegions.map((reg) => (
                               <ToggleGroupItem
                                 key={reg}
                                 value={reg}

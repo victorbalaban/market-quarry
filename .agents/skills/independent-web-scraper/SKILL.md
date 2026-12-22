@@ -15,7 +15,7 @@ Discovers and extracts independent brand/retailer storefronts outside major mark
 
 ## Pipeline Modules
 
-- `scripts/lib/serp-discovery.ts`: Generates localized commercial queries (`RO`: `pret`, `EU`: `kaufen`/`acheter`, `US`: `buy price`), crawls Google SERP across at least 2 and up to 4 pages (`--minSerpPages`, `--maxSerpPages`, with paginated DuckDuckGo and Bing fallbacks), excludes marketplaces, review blogs, social sites, and PDFs, filters by query keyword relevance, and isolates up to 20 independent storefront URLs per region (max 2 per host).
+- `scripts/lib/serp-discovery.ts`: Generates localized commercial queries (`RO`: `pret`, `DE`: `kaufen`, `FR`: `acheter`, `IT`: `acquistare`, `ES`: `comprar`, `US`: `buy price`), crawls Google SERP across at least 2 and up to 4 pages (`--minSerpPages`, `--maxSerpPages`, with paginated DuckDuckGo and Bing fallbacks), excludes marketplaces, review blogs, social sites, and PDFs, filters by query keyword relevance, and isolates up to 20 independent storefront URLs per region (max 2 per host).
 - `scripts/lib/gdpr-dismiss.ts`: Dismisses OneTrust, Cookiebot, CookieYes, Didomi, and localized RO/DE/FR/EN consent overlays (`Acceptă toate`, `Alle akzeptieren`, `Accept all`) before DOM extraction.
 - `scripts/scrape_independent_dtc.ts`: Executes the **4-Tier Product Extraction Waterfall**:
   1. **Tier 1:** `application/ld+json` (`Schema.org/Product`, `ItemList`, `Offer`, `AggregateRating`, `gtin13`/`sku`), extracting up to 5 relevant products on collection/category pages.
@@ -31,10 +31,10 @@ Standalone DTC extraction:
 npx tsx scripts/scrape_independent_dtc.ts \
   --runId "<runId>" \
   --query "<product or niche>" \
-  --regions "RO,EU,US"
+  --regions "RO,DE,FR,IT,ES,US"
 ```
 
 Or via skill wrapper:
 ```bash
-npx tsx .agents/skills/independent-web-scraper/scripts/run_dtc.ts --query "<query>" --regions "RO,EU,US"
+npx tsx .agents/skills/independent-web-scraper/scripts/run_dtc.ts --query "<query>" --regions "RO,DE,FR,IT,ES,US"
 ```

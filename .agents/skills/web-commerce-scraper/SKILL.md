@@ -1,6 +1,6 @@
 ---
 name: web-commerce-scraper
-description: Extracts product listings, prices, currencies, VAT metadata, ratings, and Schema.org JSON-LD across Romania (eMAG, Compari.ro, Altex, Trendyol), Europe (Etsy EU, Amazon.de, Idealo.de, Allegro, Bol, eBay.de), US (Amazon, Etsy, Walmart, eBay), and SERP page-1 independent DTC storefronts.
+description: Extracts product listings, prices, currencies, VAT metadata, ratings, and Schema.org JSON-LD across Romania (eMAG, Compari.ro, Altex, Trendyol), Germany (Amazon.de, Idealo.de, Etsy DE, eBay.de), France (Amazon.fr, Etsy FR, eBay.fr), Italy (Amazon.it, Etsy IT, eBay.it), Spain (Amazon.es, Etsy ES, eBay.es), US (Amazon, Etsy, Walmart, eBay), and SERP pages 1–4 independent DTC storefronts.
 license: MIT
 compatibility: Requires Node.js >= 20, Playwright, and local Chrome or Chromium binary.
 metadata:
@@ -16,7 +16,10 @@ Deterministically scrapes multi-region marketplace, comparator, and independent 
 ## Supported Marketplaces by Region
 
 - **`RO` (Romania):** `emag.ro`, `compari.ro`, `altex.ro`, `trendyol.ro`
-- **`EU` (Europe / UK):** `amazon.de`, `idealo.de`, `etsy.com` (EU), `ebay.de`, `allegro.pl`, `bol.com`
+- **`DE` (Germany):** `amazon.de`, `idealo.de`, `etsy.com` (`/de-en`), `ebay.de`
+- **`FR` (France):** `amazon.fr`, `idealo.fr`, `etsy.com` (`/fr`), `ebay.fr`
+- **`IT` (Italy):** `amazon.it`, `idealo.it`, `etsy.com` (`/it`), `ebay.it`
+- **`ES` (Spain):** `amazon.es`, `idealo.es`, `etsy.com` (`/es`), `ebay.es`
 - **`US` (United States):** `amazon.com`, `etsy.com` (US), `ebay.com`, `walmart.com`
 - **`--include-dtc=true` (default):** Invokes `.agents/skills/independent-web-scraper/` to discover and extract SERP page-1 independent brand/retailer storefronts (`dtc_raw.json`), merging them into `commerce_raw.json`.
 
@@ -28,13 +31,13 @@ npx tsx scripts/scrape_commerce.ts \
   --slug "<slug>" \
   --query "<product or niche>" \
   --type "<physical|digital_saas>" \
-  --regions "RO,EU,US" \
+  --regions "RO,DE,FR,IT,ES,US" \
   --include-dtc true
 ```
 
 Or via skill wrapper:
 ```bash
-npx tsx .agents/skills/web-commerce-scraper/scripts/run_commerce.ts --query "<query>" --regions "RO,EU,US"
+npx tsx .agents/skills/web-commerce-scraper/scripts/run_commerce.ts --query "<query>" --regions "RO,DE,FR,IT,ES,US"
 ```
 
 ## Anti-Bot Resilience & FX/VAT

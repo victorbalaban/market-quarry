@@ -49,7 +49,9 @@ interface BlueprintSandboxViewProps {
   onInspectProvenance: (target: ProvenanceTarget) => void;
 }
 
-type RegionPresetId = "RO" | "EU" | "US";
+import type { RegionCode } from "@/lib/schema";
+
+type RegionPresetId = RegionCode;
 type PhysicalChannelId = "OWN_DTC" | "EMAG" | "ETSY" | "AMAZON_FBA";
 type SaasChannelId = "STRIPE" | "PADDLE" | "APP_STORE";
 type ChannelPresetId = PhysicalChannelId | SaasChannelId;
@@ -70,11 +72,29 @@ const PHYSICAL_REGION_PRESETS: Record<
     returnRatePercent: 8.5,
     note: "21% RO standard VAT + elevated COD (ramburs) refusal/return buffer (8.5%).",
   },
-  EU: {
-    label: "EU OSS (20% VAT)",
+  DE: {
+    label: "DE (19% VAT)",
+    vatPercent: 19,
+    returnRatePercent: 5.0,
+    note: "19% German MwSt with prepaid card/SEPA checkout.",
+  },
+  FR: {
+    label: "FR (20% VAT)",
     vatPercent: 20,
     returnRatePercent: 5.0,
-    note: "EU One-Stop-Shop blended 20% VAT with prepaid card/SEPA checkout.",
+    note: "20% French TVA with prepaid card/SEPA checkout.",
+  },
+  IT: {
+    label: "IT (22% VAT)",
+    vatPercent: 22,
+    returnRatePercent: 5.5,
+    note: "22% Italian IVA with standard EU e-commerce return buffer.",
+  },
+  ES: {
+    label: "ES (21% VAT)",
+    vatPercent: 21,
+    returnRatePercent: 5.0,
+    note: "21% Spanish IVA with prepaid card/SEPA checkout.",
   },
   US: {
     label: "US (0% VAT)",
@@ -94,11 +114,29 @@ const SAAS_REGION_PRESETS: Record<
     returnRatePercent: 4.0,
     note: "21% RO B2C VAT with baseline 4.0% monthly SaaS churn.",
   },
-  EU: {
-    label: "EU OSS (20% VAT)",
+  DE: {
+    label: "DE (19% VAT)",
+    vatPercent: 19,
+    returnRatePercent: 3.5,
+    note: "19% German B2C digital VAT with 3.5% monthly churn.",
+  },
+  FR: {
+    label: "FR (20% VAT)",
     vatPercent: 20,
     returnRatePercent: 3.5,
-    note: "EU One-Stop-Shop digital VAT (20%) with 3.5% monthly churn.",
+    note: "20% French B2C digital VAT with 3.5% monthly churn.",
+  },
+  IT: {
+    label: "IT (22% VAT)",
+    vatPercent: 22,
+    returnRatePercent: 3.5,
+    note: "22% Italian B2C digital VAT with 3.5% monthly churn.",
+  },
+  ES: {
+    label: "ES (21% VAT)",
+    vatPercent: 21,
+    returnRatePercent: 3.5,
+    note: "21% Spanish B2C digital VAT with 3.5% monthly churn.",
   },
   US: {
     label: "US (0% VAT)",

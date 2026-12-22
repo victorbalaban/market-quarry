@@ -15,7 +15,8 @@
     iqrNetHighEur: 124.42,
     regions: [
       { code: "RO", label: "Romania (RO)", vatNote: "21% VAT · n=5", netEur: 120.44, grossEur: 145.73 },
-      { code: "EU", label: "Europe (EU)", vatNote: "19–23% VAT · n=5", netEur: 96.55, grossEur: 114.9 },
+      { code: "DE", label: "Germany (DE)", vatNote: "19% VAT · n=4", netEur: 107.06, grossEur: 127.4 },
+      { code: "FR", label: "France (FR)", vatNote: "20% VAT · n=1", netEur: 66.63, grossEur: 79.95 },
       { code: "US", label: "United States (US)", vatNote: "0% VAT · n=7", netEur: 101.65, grossEur: 101.65 },
     ],
   };
@@ -26,7 +27,7 @@
       alt: "MarketQuarry Overview dashboard showing Verified KPI strip, regional Net Ex-VAT median bar chart, and cross-region arbitrage panel",
       url: "http://localhost:3000/runs/portable-espresso-maker-travel-camping",
       title: "Overview & Cross-Region Arbitrage",
-      desc: "Verified KPI strip (17 listings, 24,253 reviews, 4.47 weighted rating), regional Net Ex-VAT median comparison, GTIN/EAN spread detection (+24.7% RO over EU), and clickable Provenance Sheet drawers.",
+      desc: "Verified KPI strip (17 listings, 24,253 reviews, 4.47 weighted rating), per-country Net Ex-VAT median comparison (RO, DE, FR, US), GTIN/EAN spread detection (+18.5% RO over US), and clickable Provenance Sheet drawers.",
       badge: "Assay Ledger · Overview",
       badgeClass: "badge-neutral",
     },
@@ -44,7 +45,7 @@
       alt: "MarketQuarry Voice of Customer and Social view showing ranked buyer pain points, unmet feature requests, and YouTube/Reddit/TikTok evidence",
       url: "http://localhost:3000/runs/portable-espresso-maker-travel-camping#voc",
       title: "Voice of Customer & Social Evidence",
-      desc: "Ranked buyer complaints, unmet feature requests, and filterable YouTube, Reddit (including RO/EU subs), and TikTok evidence cards grounded in verbatim quotes.",
+      desc: "Ranked buyer complaints, unmet feature requests, and filterable YouTube, Reddit (incl. country-specific subs), and TikTok evidence cards grounded in verbatim quotes.",
       badge: "Assay Ledger · VoC",
       badgeClass: "badge-cobalt",
     },
@@ -108,7 +109,7 @@
       medianSubEl.textContent =
         activeVatMode === "net"
           ? "Middle 50% (P25–P75) " + low + " – " + high
-          : "Includes regional VAT (RO 21%, DE 19%, NL 21%)";
+          : "Includes regional VAT (RO 21%, DE 19%, FR 20%, US 0%)";
     }
 
     if (medianModeBadge) {
@@ -135,11 +136,11 @@
 
     if (spreadEl) {
       var roEur = activeVatMode === "net" ? 120.44 : 145.73;
-      var euEur = activeVatMode === "net" ? 96.55 : 114.9;
-      var diffEur = roEur - euEur;
-      var pct = ((diffEur / euEur) * 100).toFixed(1);
+      var usEur = 101.65;
+      var diffEur = roEur - usEur;
+      var pct = ((diffEur / usEur) * 100).toFixed(1);
       spreadEl.textContent =
-        "RO trades +" + pct + "% above EU (" + formatMoney(diffEur, activeCurrency) + " spread)";
+        "RO trades +" + pct + "% above US (" + formatMoney(diffEur, activeCurrency) + " spread)";
     }
   }
 

@@ -45,9 +45,15 @@ async function fetchRedditViaSearchFallback(
   const regionalQuery =
     region === "ro"
       ? `(site:reddit.com/r/Romania OR site:reddit.com/r/CasualRO OR site:reddit.com/r/roFrugal OR site:reddit.com) ${query}`
-      : region === "eu"
-        ? `site:reddit.com ${query} europe OR eu`
-        : `site:reddit.com ${query}`;
+      : region === "de"
+        ? `(site:reddit.com/r/de OR site:reddit.com/r/Kaufberatung OR site:reddit.com) ${query}`
+        : region === "fr"
+          ? `(site:reddit.com/r/france OR site:reddit.com/r/vosfinances OR site:reddit.com) ${query}`
+          : region === "it"
+            ? `(site:reddit.com/r/italy OR site:reddit.com/r/ItalyPersonalFinance OR site:reddit.com) ${query}`
+            : region === "es"
+              ? `(site:reddit.com/r/spain OR site:reddit.com) ${query}`
+              : `site:reddit.com ${query}`;
   const searchRes = await searchWebIndexWithFallback({
     query: regionalQuery,
     maxResults: 10,
@@ -623,11 +629,35 @@ async function main() {
   });
 
   const roSocialQuery = localizedQueries.RO || query;
-  const ytQuery = region === "ro" ? `${roSocialQuery} pareri` : (localizedQueries.US || query);
+  const socialQueryForRegion =
+    region === "ro"
+      ? roSocialQuery
+      : region === "de"
+        ? localizedQueries.DE || query
+        : region === "fr"
+          ? localizedQueries.FR || query
+          : region === "it"
+            ? localizedQueries.IT || query
+            : region === "es"
+              ? localizedQueries.ES || query
+              : localizedQueries.US || query;
+  const ytSuffix =
+    region === "ro"
+      ? " pareri"
+      : region === "de"
+        ? " erfahrung test"
+        : region === "fr"
+          ? " avis test"
+          : region === "it"
+            ? " recensione"
+            : region === "es"
+              ? " reseña opinion"
+              : "";
+  const ytQuery = `${socialQueryForRegion}${ytSuffix}`;
   const [reddit, youtube, tiktok] = await Promise.all([
-    fetchRedditSignals(region === "ro" ? roSocialQuery : (localizedQueries.US || query), region),
-    fetchYouTubeSignals(ytQuery, region !== "ro"),
-    fetchTikTokSignals(region === "ro" ? roSocialQuery : (localizedQueries.US || query)),
+    fetchRedditSignals(socialQueryForRegion, region),
+    fetchYouTubeSignals(ytQuery, region === "us" || region === "global"),
+    fetchTikTokSignals(socialQueryForRegion),
   ]);
 
   const signals = [...youtube.signals, ...reddit.signals, ...tiktok.signals];

@@ -4,13 +4,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MarketQuarry — Local-First, Zero-API-Key Market &amp; Product Intelligence</title>
+  <title>MarketQuarry - Local-First, Zero-API-Key Market &amp; Product Intelligence</title>
   <meta name="description"
-    content="Open-source multi-region e-commerce scraping (RO, EU, US + independent DTC), deterministic ECB FX/VAT analytics, Voice-of-Customer mining, and unit economics inside your AI coding editor." />
+    content="Open-source multi-region e-commerce scraping (RO, DE, FR, IT, ES, US + independent DTC), deterministic ECB FX/VAT analytics, Voice-of-Customer mining, and unit economics inside your AI coding editor." />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <meta name="author" content="Victor Balaban" />
   <meta name="keywords"
-    content="MarketQuarry, market intelligence, product intelligence, multi-region e-commerce scraper, Romania eMAG scraper, EU Amazon Idealo scraper, independent DTC scraper, VAT normalization, Frankfurter ECB FX, Voice of Customer mining, local-first SQLite, Playwright, Claude Code, Google Antigravity, Codex, Cursor" />
+    content="MarketQuarry, market intelligence, product intelligence, multi-region e-commerce scraper, Romania eMAG scraper, Amazon Idealo scraper, DE FR IT ES US price scraper, independent DTC scraper, VAT normalization, Frankfurter ECB FX, Voice of Customer mining, local-first SQLite, Playwright, Claude Code, Google Antigravity, Codex, Cursor" />
   <meta name="theme-color" content="#fafafa" />
   <meta name="color-scheme" content="light" />
   <link rel="canonical" href="https://victorbalaban.com/market-quarry/" />
@@ -20,7 +20,7 @@
   <meta property="og:locale" content="en_US" />
   <meta property="og:title" content="MarketQuarry — Local-First Market &amp; Product Intelligence" />
   <meta property="og:description"
-    content="Zero external LLM API keys. Multi-region RO/EU/US marketplace &amp; DTC scraping, VAT-stripped price analytics, and audit-ready SQLite reports." />
+    content="Zero external LLM API keys. Multi-region RO/DE/FR/IT/ES/US marketplace &amp; DTC scraping, VAT-stripped price analytics, and audit-ready SQLite reports." />
   <meta property="og:url" content="https://victorbalaban.com/market-quarry/" />
   <meta property="og:image" content="https://victorbalaban.com/market-quarry/assets/social-preview.png" />
   <meta property="og:image:type" content="image/png" />
@@ -84,7 +84,7 @@
         "@id": "https://victorbalaban.com/market-quarry/#webpage",
         "url": "https://victorbalaban.com/market-quarry/",
         "name": "MarketQuarry — Local-First, Zero-API-Key Market & Product Intelligence",
-        "description": "Open-source multi-region e-commerce scraping (RO, EU, US + independent DTC), deterministic ECB FX/VAT analytics, Voice-of-Customer mining, and unit economics inside your AI coding editor.",
+        "description": "Open-source multi-region e-commerce scraping (RO, DE, FR, IT, ES, US + independent DTC), deterministic ECB FX/VAT analytics, Voice-of-Customer mining, and unit economics inside your AI coding editor.",
         "isPartOf": {
           "@id": "https://victorbalaban.com/market-quarry/#website"
         },
@@ -101,7 +101,7 @@
           "height": 640
         },
         "datePublished": "2026-12-04",
-        "dateModified": "2026-12-08",
+        "dateModified": "2026-12-22",
         "inLanguage": "en"
       },
       {
@@ -111,7 +111,7 @@
         "alternateName": "market-quarry",
         "url": "https://victorbalaban.com/market-quarry/",
         "codeRepository": "https://github.com/victorbalaban/market-quarry",
-        "description": "Local-first, zero-API-key Market & Product Intelligence workbench that scrapes RO, EU, and US marketplaces plus SERP page-1 independent DTC storefronts, strips regional VAT using cached Frankfurter/ECB FX rates, mines YouTube/Reddit/TikTok buyer complaints, and commits Zod-validated reports to SQLite.",
+        "description": "Local-first, zero-API-key Market & Product Intelligence workbench that scrapes RO, DE, FR, IT, ES, and US marketplaces plus SERP pages 1–4 independent DTC storefronts, strips regional VAT using cached Frankfurter/ECB FX rates, mines YouTube/Reddit/TikTok buyer complaints, and commits Zod-validated reports to SQLite.",
         "applicationCategory": "DeveloperApplication",
         "applicationSubCategory": "Market Intelligence & E-Commerce Analytics",
         "operatingSystem": "macOS, Linux, Windows",
@@ -170,10 +170,10 @@
         ],
         "featureList": [
           "Zero external LLM API keys required; runs inside Google Antigravity, Claude Code, Codex, and Cursor",
-          "Multi-region scraping across Romania (emag.ro, compari.ro, altex.ro, trendyol.ro), Europe (amazon.de, idealo.de, etsy.com, allegro.pl, bol.com, ebay.de), and US (amazon.com, etsy.com, walmart.com, ebay.com)",
-          "SERP page-1 independent DTC storefront discovery with GDPR dismissal, 4-tier extraction, and CMS/ad pixel fingerprinting",
+          "Multi-region scraping across Romania (emag.ro, compari.ro, altex.ro, trendyol.ro), Germany (amazon.de, idealo.de, etsy.com/de-en, ebay.de), France (amazon.fr, idealo.fr, etsy.com/fr, ebay.fr), Italy (amazon.it, idealo.it, etsy.com/it, ebay.it), Spain (amazon.es, idealo.es, etsy.com/es, ebay.es), and US (amazon.com, etsy.com, walmart.com, ebay.com)",
+          "SERP pages 1–4 independent DTC storefront discovery with GDPR dismissal, 4-tier extraction, and CMS/ad pixel fingerprinting",
           "Deterministic Frankfurter/ECB FX normalization and regional VAT stripping to Net Ex-VAT and Gross EUR, RON, and USD",
-          "Voice-of-Customer mining from YouTube, Reddit (including RO/EU subreddits), and TikTok",
+          "Voice-of-Customer mining from YouTube, Reddit (including country-specific subreddits), and TikTok",
           "Verified vs. Estimated provenance contract enforced by Zod (MarketRunPayloadSchema) and local SQLite persistence"
         ]
       },
@@ -205,7 +205,7 @@
             "@type": "HowToStep",
             "position": 4,
             "name": "Execute a multi-region research run",
-            "text": "Invoke /marketquarry \"portable espresso maker\" --regions=RO,EU,US --include-dtc=true inside your AI coding editor"
+            "text": "Invoke /marketquarry \"portable espresso maker\" --regions=RO,DE,FR,IT,ES,US --include-dtc=true inside your AI coding editor"
           }
         ]
       },
@@ -226,7 +226,7 @@
             "name": "Which regions, marketplaces, and DTC sources are supported?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "MarketQuarry covers Romania (emag.ro, compari.ro, altex.ro, trendyol.ro), Europe (amazon.de, idealo.de, etsy.com, allegro.pl, bol.com, ebay.de), the United States (amazon.com, etsy.com, walmart.com, ebay.com), SERP page-1 independent DTC storefronts, and Social VoC from YouTube, Reddit, and TikTok."
+              "text": "MarketQuarry covers Romania (emag.ro, compari.ro, altex.ro, trendyol.ro), Germany (amazon.de, idealo.de, etsy.com/de-en, ebay.de), France (amazon.fr, idealo.fr, etsy.com/fr, ebay.fr), Italy (amazon.it, idealo.it, etsy.com/it, ebay.it), Spain (amazon.es, idealo.es, etsy.com/es, ebay.es), the United States (amazon.com, etsy.com, walmart.com, ebay.com), SERP pages 1–4 independent DTC storefronts, and Social VoC from YouTube, Reddit, and TikTok."
             }
           },
           {
@@ -234,7 +234,7 @@
             "name": "How does MarketQuarry compare prices across countries with different currencies and VAT?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Every native listing price and currency is preserved while scripts/compute_stats.ts strips regional VAT (such as RO 21%, DE 19%, FR/UK 20%, NL 21%, PL 23%, US 0%) and normalizes to Net Ex-VAT and Gross EUR, RON, and USD using cached Frankfurter/ECB exchange rates."
+              "text": "Every native listing price and currency is preserved while scripts/compute_stats.ts strips regional VAT (RO 21%, DE 19%, FR 20%, IT 22%, ES 21%, US 0%) and normalizes to Net Ex-VAT and Gross EUR, RON, and USD using cached Frankfurter/ECB exchange rates."
             }
           },
           {
@@ -349,7 +349,7 @@
 
           <div class="command-bar" aria-label="Primary slash command">
             <pre class="command-code"
-              id="hero-slash-cmd"><span class="command-slash">/marketquarry</span> "portable espresso maker" <span class="command-flags">--regions=RO,EU,US --include-dtc=true</span></pre>
+              id="hero-slash-cmd"><span class="command-slash">/marketquarry</span> "portable espresso maker" <span class="command-flags">--regions=RO,DE,FR,IT,ES,US --include-dtc=true</span></pre>
             <button type="button" class="copy-btn" data-copy-target="hero-slash-cmd" aria-label="Copy slash command">
               <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -440,13 +440,24 @@
 
                 <div class="region-row">
                   <div>
-                    <span class="region-name">Europe (EU)</span>
-                    <span class="region-vat-note">19–23% VAT · n=5</span>
+                    <span class="region-name">Germany (DE)</span>
+                    <span class="region-vat-note">19% VAT · n=4</span>
                   </div>
                   <div class="bar-track" aria-hidden="true">
-                    <div class="bar-fill" id="bar-EU" style="width: 80%"></div>
+                    <div class="bar-fill" id="bar-DE" style="width: 89%"></div>
                   </div>
-                  <div class="region-price tabular-nums" id="price-EU">€96.55</div>
+                  <div class="region-price tabular-nums" id="price-DE">€107.06</div>
+                </div>
+
+                <div class="region-row">
+                  <div>
+                    <span class="region-name">France (FR)</span>
+                    <span class="region-vat-note">20% VAT · n=1</span>
+                  </div>
+                  <div class="bar-track" aria-hidden="true">
+                    <div class="bar-fill" id="bar-FR" style="width: 55%"></div>
+                  </div>
+                  <div class="region-price tabular-nums" id="price-FR">€66.63</div>
                 </div>
 
                 <div class="region-row">
@@ -464,11 +475,11 @@
 
             <div class="arbitrage-callout">
               <div>
-                <p class="arbitrage-headline" id="sample-arbitrage-spread">RO trades +24.7% above EU (€23.89 spread)</p>
+                <p class="arbitrage-headline" id="sample-arbitrage-spread">RO trades +18.5% above US (€18.79 spread)</p>
                 <p class="arbitrage-sub">Independent DTC stores price +9.9% vs. marketplaces · OutIn Nano SKU spread
                   +17.9% across regions</p>
               </div>
-              <div class="arbitrage-score tabular-nums">Arbitrage 65/100</div>
+              <div class="arbitrage-score tabular-nums">Arbitrage 56/100</div>
             </div>
           </div>
         </aside>
@@ -503,7 +514,8 @@
           <article class="pipeline-step">
             <div>
               <h3>2. Scrape Marketplaces &amp; DTC</h3>
-              <p>Collects RO, EU, and US marketplaces plus SERP page-1 DTC stores, CMS stacks, and tracking pixels.</p>
+              <p>Collects RO, DE, FR, IT, ES, and US marketplaces plus SERP pages 1–4 DTC stores, CMS stacks, and
+                tracking pixels.</p>
             </div>
             <div class="pipeline-step-foot">
               <span class="pipeline-cmd">scrape_commerce.ts</span>
@@ -514,7 +526,8 @@
           <article class="pipeline-step">
             <div>
               <h3>3. Collect VoC &amp; Social</h3>
-              <p>Gathers YouTube metadata/transcripts, Reddit threads (including RO/EU subs), and TikTok hooks.</p>
+              <p>Gathers YouTube metadata/transcripts, Reddit threads (incl. country-specific subs), and TikTok hooks.
+              </p>
             </div>
             <div class="pipeline-step-foot">
               <span class="pipeline-cmd">scrape_social.ts</span>
@@ -647,7 +660,7 @@
               <h3 class="preview-caption-title" id="preview-caption-title">Overview &amp; Cross-Region Arbitrage</h3>
               <p class="preview-caption-text" id="preview-caption-text">
                 Verified KPI strip (17 listings, 24,253 reviews, 4.47 weighted rating), regional Net Ex-VAT median
-                comparison, GTIN/EAN spread detection (+24.7% RO over EU), and clickable Provenance Sheet drawers.
+                comparison, GTIN/EAN spread detection (+18.5% RO over US), and clickable Provenance Sheet drawers.
               </p>
             </div>
             <a class="btn btn-outline" href="#quickstart">Try Demo Locally</a>
@@ -659,11 +672,11 @@
     <section id="regions" class="section">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title">Apples-to-apples pricing across RO, EU, US, and independent DTC</h2>
+          <h2 class="section-title">Separate country markets across RO, DE, FR, IT, ES, US, and independent DTC</h2>
           <p class="section-desc">
-            Regional marketplaces display different currencies and tax rules. MarketQuarry preserves every native price
-            while stripping VAT and normalizing to Net and Gross <code>EUR</code>, <code>RON</code>, and
-            <code>USD</code>.
+            Every country is scraped and analyzed separately with its own browser locale, marketplaces, comparator,
+            and VAT rate—never lumped into a blended EU bucket. MarketQuarry preserves native prices while normalizing
+            to Net and Gross <code>EUR</code>, <code>RON</code>, and <code>USD</code>.
           </p>
         </div>
 
@@ -697,20 +710,56 @@
                 <td>COD (ramburs) &amp; easybox parcel locker availability, EAN/GTIN matching</td>
               </tr>
               <tr>
-                <td><strong>Europe (EU)</strong></td>
+                <td><strong>Germany (DE)</strong></td>
                 <td>
                   <div class="source-list">
                     <span class="source-tag">amazon.de</span>
                     <span class="source-tag">idealo.de</span>
-                    <span class="source-tag">etsy.com</span>
-                    <span class="source-tag">allegro.pl</span>
-                    <span class="source-tag">bol.com</span>
+                    <span class="source-tag">etsy.com/de-en</span>
                     <span class="source-tag">ebay.de</span>
                   </div>
                 </td>
-                <td class="tabular-nums"><code>EUR</code> / <code>PLN</code> / <code>GBP</code> normalized; strips DE
-                  19%, FR/UK 20%, NL 21%, PL 23%</td>
-                <td>Marketplace vs. price-comparator spread, cross-border GTIN arbitrage</td>
+                <td class="tabular-nums"><code>EUR</code> normalized via ECB FX; <strong>19% MwSt</strong> stripped</td>
+                <td>Marketplace vs. Idealo comparator spread, Nachnahme &amp; Packstation signals</td>
+              </tr>
+              <tr>
+                <td><strong>France (FR)</strong></td>
+                <td>
+                  <div class="source-list">
+                    <span class="source-tag">amazon.fr</span>
+                    <span class="source-tag">idealo.fr</span>
+                    <span class="source-tag">etsy.com/fr</span>
+                    <span class="source-tag">ebay.fr</span>
+                  </div>
+                </td>
+                <td class="tabular-nums"><code>EUR</code> normalized via ECB FX; <strong>20% TVA</strong> stripped</td>
+                <td>Marketplace vs. Idealo comparator spread, Mondial Relay &amp; point relais signals</td>
+              </tr>
+              <tr>
+                <td><strong>Italy (IT)</strong></td>
+                <td>
+                  <div class="source-list">
+                    <span class="source-tag">amazon.it</span>
+                    <span class="source-tag">idealo.it</span>
+                    <span class="source-tag">etsy.com/it</span>
+                    <span class="source-tag">ebay.it</span>
+                  </div>
+                </td>
+                <td class="tabular-nums"><code>EUR</code> normalized via ECB FX; <strong>22% IVA</strong> stripped</td>
+                <td>Marketplace vs. Idealo comparator spread, contrassegno &amp; punto ritiro signals</td>
+              </tr>
+              <tr>
+                <td><strong>Spain (ES)</strong></td>
+                <td>
+                  <div class="source-list">
+                    <span class="source-tag">amazon.es</span>
+                    <span class="source-tag">idealo.es</span>
+                    <span class="source-tag">etsy.com/es</span>
+                    <span class="source-tag">ebay.es</span>
+                  </div>
+                </td>
+                <td class="tabular-nums"><code>EUR</code> normalized via ECB FX; <strong>21% IVA</strong> stripped</td>
+                <td>Marketplace vs. Idealo comparator spread, contrareembolso &amp; Punto Pack signals</td>
               </tr>
               <tr>
                 <td><strong>United States (US)</strong></td>
@@ -730,11 +779,11 @@
                 <td><strong>Independent DTC</strong></td>
                 <td>
                   <div class="source-list">
-                    <span class="source-tag">SERP Page-1 Stores</span>
+                    <span class="source-tag">SERP Pages 1–4 Stores</span>
                     <span class="source-tag">dtc_raw.json</span>
                   </div>
                 </td>
-                <td>Localized country &amp; currency detection with GDPR cookie banner dismissal</td>
+                <td>Per-region locale contexts, <code>site:.tld</code> boost pass &amp; GDPR consent dismissal</td>
                 <td>4-tier Schema.org/Shopify extractor, CMS &amp; ad pixel fingerprinting, Meta Ad Library link</td>
               </tr>
               <tr>
@@ -742,7 +791,7 @@
                 <td>
                   <div class="source-list">
                     <span class="source-tag">YouTube</span>
-                    <span class="source-tag">Reddit (incl. RO/EU)</span>
+                    <span class="source-tag">Reddit (country subs)</span>
                     <span class="source-tag">TikTok</span>
                   </div>
                 </td>
@@ -892,7 +941,7 @@
             <div class="prompt-examples">
               <div class="prompt-item">
                 <div class="prompt-item-head">
-                  <span class="prompt-item-title">Full RO + EU + US Physical Product Run</span>
+                  <span class="prompt-item-title">Full RO + DE + FR + IT + ES + US Run</span>
                   <div class="prompt-item-actions">
                     <span class="badge badge-neutral">Physical + DTC</span>
                     <button type="button" class="copy-btn" data-copy-target="prompt-1"
@@ -906,16 +955,16 @@
 
               <div class="prompt-item">
                 <div class="prompt-item-head">
-                  <span class="prompt-item-title">Romania &amp; Europe Cross-Border Focus</span>
+                  <span class="prompt-item-title">Targeted Country Cross-Border Focus</span>
                   <div class="prompt-item-actions">
-                    <span class="badge badge-neutral">RO + EU</span>
+                    <span class="badge badge-neutral">RO + DE + FR</span>
                     <button type="button" class="copy-btn" data-copy-target="prompt-2"
-                      aria-label="Copy RO and EU prompt">
+                      aria-label="Copy RO, DE, and FR prompt">
                       <span data-copy-label>Copy</span>
                     </button>
                   </div>
                 </div>
-                <code id="prompt-2">/marketquarry "espressor portabil" --regions=RO,EU --include-dtc=true</code>
+                <code id="prompt-2">/marketquarry "espressor portabil" --regions=RO,DE,FR --include-dtc=true</code>
               </div>
 
               <div class="prompt-item">
@@ -965,11 +1014,14 @@
             <div class="faq-answer">
               <p>
                 MarketQuarry covers Romania (<code>emag.ro</code>, <code>compari.ro</code>, <code>altex.ro</code>,
-                <code>trendyol.ro</code>), Europe (<code>amazon.de</code>, <code>idealo.de</code>,
-                <code>etsy.com</code>,
-                <code>allegro.pl</code>, <code>bol.com</code>, <code>ebay.de</code>), the United States
-                (<code>amazon.com</code>, <code>etsy.com</code>, <code>walmart.com</code>, <code>ebay.com</code>), SERP
-                page-1 independent DTC storefronts, and Social VoC from YouTube, Reddit, and TikTok.
+                <code>trendyol.ro</code>), Germany (<code>amazon.de</code>, <code>idealo.de</code>,
+                <code>etsy.com/de-en</code>, <code>ebay.de</code>), France (<code>amazon.fr</code>,
+                <code>idealo.fr</code>, <code>etsy.com/fr</code>, <code>ebay.fr</code>), Italy
+                (<code>amazon.it</code>, <code>idealo.it</code>, <code>etsy.com/it</code>, <code>ebay.it</code>), Spain
+                (<code>amazon.es</code>, <code>idealo.es</code>, <code>etsy.com/es</code>, <code>ebay.es</code>), the
+                United States (<code>amazon.com</code>, <code>etsy.com</code>, <code>walmart.com</code>,
+                <code>ebay.com</code>), SERP pages 1–4 independent DTC storefronts, and Social VoC from YouTube, Reddit,
+                and TikTok.
               </p>
             </div>
           </details>
@@ -979,7 +1031,7 @@
             <div class="faq-answer">
               <p>
                 Every native listing price and currency is preserved while <code>scripts/compute_stats.ts</code> strips
-                regional VAT (RO 21%, DE 19%, FR/UK 20%, NL 21%, PL 23%, US 0%) and normalizes to Net Ex-VAT and Gross
+                regional VAT (RO 21%, DE 19%, FR 20%, IT 22%, ES 21%, US 0%) and normalizes to Net Ex-VAT and Gross
                 <code>EUR</code>, <code>RON</code>, and <code>USD</code> using cached Frankfurter/ECB exchange rates.
               </p>
             </div>

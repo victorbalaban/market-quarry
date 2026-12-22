@@ -5,7 +5,7 @@ export const runs = sqliteTable("runs", {
   slug: text("slug").notNull().unique(),
   query: text("query").notNull(),
   productType: text("product_type").notNull(), // 'physical' | 'digital_saas'
-  regionsJson: text("regions_json").notNull().default('["RO","EU","US"]'),
+  regionsJson: text("regions_json").notNull().default('["RO","DE","FR","IT","ES","US"]'),
   includeDtc: integer("include_dtc", { mode: "boolean" }).notNull().default(true),
   status: text("status").notNull(), // RunStage
   progressPercent: integer("progress_percent").notNull().default(0),
@@ -33,7 +33,7 @@ export const products = sqliteTable("products", {
   currency: text("currency").notNull().default("USD"),
   nativePrice: real("native_price"),
   nativeCurrency: text("native_currency"),
-  regionCode: text("region_code").notNull().default("US"), // 'RO' | 'EU' | 'US'
+  regionCode: text("region_code").notNull().default("US"), // 'RO' | 'DE' | 'FR' | 'IT' | 'ES' | 'US'
   countryCode: text("country_code").notNull().default("US"),
   channelType: text("channel_type").notNull().default("marketplace"), // 'marketplace' | 'price_comparator' | 'independent_dtc' | 'social_commerce'
   cmsPlatform: text("cms_platform"),

@@ -1,6 +1,6 @@
 ---
 name: marketquarry
-description: Master orchestrator for MarketQuarry (/marketquarry). Initializes multi-region SQLite runs (--regions=RO,EU,US, --include-dtc=true), coordinates RO/EU/US marketplace + SERP page-1 independent DTC scrapers, social VoC intel, FX/VAT stats engine, grounded GTM synthesis, Zod validation, and returns the live localhost report URL.
+description: Master orchestrator for MarketQuarry (/marketquarry). Initializes multi-region SQLite runs (--regions=RO,DE,FR,IT,ES,US, --include-dtc=true), coordinates RO/DE/FR/IT/ES/US marketplace + SERP page-1 independent DTC scrapers, social VoC intel, FX/VAT stats engine, grounded GTM synthesis, Zod validation, and returns the live localhost report URL.
 license: MIT
 compatibility: Designed for Google Antigravity, Claude Code, Codex, and Cursor with Node.js >= 20, npm, and Playwright.
 metadata:
@@ -11,7 +11,7 @@ allowed-tools: Bash Read Write Edit
 
 # MarketQuarry Orchestrator (`/marketquarry`)
 
-Use this skill when the user invokes `/marketquarry <product or niche>` (optionally passing `--regions=RO,EU,US` or `--regions=RO`, `--include-dtc=true|false`, or `--type=physical|digital_saas`).
+Use this skill when the user invokes `/marketquarry <product or niche>` (optionally passing `--regions=RO,DE,FR,IT,ES,US` or `--regions=RO,DE`, `--include-dtc=true|false`, or `--type=physical|digital_saas`).
 
 ## Non-Negotiable Grounding Rules
 
@@ -24,10 +24,10 @@ Use this skill when the user invokes `/marketquarry <product or niche>` (optiona
 
 ### Step 1: Parse Flags, Initialize Run & Ensure Webapp is Running
 
-- Default flags if omitted: `--regions=RO,EU,US`, `--include-dtc=true`.
+- Default flags if omitted: `--regions=RO,DE,FR,IT,ES,US`, `--include-dtc=true`.
 - Run:
 ```bash
-npx tsx scripts/init_run.ts --query "<user query>" [--type physical|digital_saas] [--regions RO,EU,US] [--include-dtc true]
+npx tsx scripts/init_run.ts --query "<user query>" [--type physical|digital_saas] [--regions RO,DE,FR,IT,ES,US] [--include-dtc true]
 ```
 - Capture `runId`, `slug`, `productType`, `regions`, `includeDtc`, and `dashboardUrl` from stdout JSON.
 - If `serverRunning` is `false`, start `npm run dev` in the background so `http://localhost:3000/runs/<slug>` streams live progress via `/api/runs/<runId>/status`.
@@ -36,15 +36,15 @@ npx tsx scripts/init_run.ts --query "<user query>" [--type physical|digital_saas
 
 Follow `.agents/skills/web-commerce-scraper/SKILL.md` and `.agents/skills/independent-web-scraper/SKILL.md`:
 ```bash
-npx tsx scripts/scrape_commerce.ts --runId "<runId>" --slug "<slug>" --query "<user query>" --type "<productType>" --regions "<RO,EU,US>" --include-dtc "<true|false>"
+npx tsx scripts/scrape_commerce.ts --runId "<runId>" --slug "<slug>" --query "<user query>" --type "<productType>" --regions "<RO,DE,FR,IT,ES,US>" --include-dtc "<true|false>"
 ```
-- Covers RO (`emag.ro`, `compari.ro`, `altex.ro`, `trendyol.ro`), EU (`amazon.de`, `idealo.de`, `etsy.com`, `ebay.de`, `allegro.pl`, `bol.com`), US (`amazon.com`, `etsy.com`, `ebay.com`, `walmart.com`), and SERP page-1 independent DTC stores (`dtc_raw.json`) with GDPR dismissal, 4-tier extraction, CMS/pixel fingerprinting, and local shipping signals.
+- Covers RO (`emag.ro`, `compari.ro`, `altex.ro`, `trendyol.ro`), DE (`amazon.de`, `idealo.de`, `etsy.com/de-en`, `ebay.de`), FR (`amazon.fr`, `idealo.fr`, `etsy.com/fr`, `ebay.fr`), IT (`amazon.it`, `idealo.it`, `etsy.com/it`, `ebay.it`), ES (`amazon.es`, `idealo.es`, `etsy.com/es`, `ebay.es`), US (`amazon.com`, `etsy.com`, `ebay.com`, `walmart.com`), and SERP pages 1–4 independent DTC stores (`dtc_raw.json`) with GDPR dismissal, 4-tier extraction, CMS/pixel fingerprinting, and local shipping signals.
 
 ### Step 3: Scrape Social & Voice-of-Customer (`social-video-intel`)
 
 Follow `.agents/skills/social-video-intel/SKILL.md`:
 ```bash
-npx tsx scripts/scrape_social.ts --runId "<runId>" --slug "<slug>" --query "<user query>" --type "<productType>" --regions "<RO,EU,US>"
+npx tsx scripts/scrape_social.ts --runId "<runId>" --slug "<slug>" --query "<user query>" --type "<productType>" --regions "<RO,DE,FR,IT,ES,US>"
 ```
 
 ### Step 4: Compute FX, VAT & Cross-Region Stats (`market-stats-engine`)

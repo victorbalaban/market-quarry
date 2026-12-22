@@ -21,7 +21,7 @@ npx tsx scripts/scrape_social.ts \
   --slug "<slug>" \
   --query "<product or niche>" \
   --type "<physical|digital_saas>" \
-  --region "<global|us|eu|ro>"
+  --region "<global|us|de|fr|it|es|ro>"
 ```
 
 Or via skill wrapper:
@@ -32,7 +32,7 @@ npx tsx .agents/skills/social-video-intel/scripts/run_social.ts --query "<query>
 ## Sources & Graceful Fallbacks
 
 1. **YouTube:** Uses `yt-dlp --dump-json --flat-playlist` when installed; automatically falls back to parsing `ytInitialData` from public YouTube search results when `yt-dlp` is absent.
-2. **Reddit:** Queries Reddit public `.json` search and thread comments; automatically falls back to DuckDuckGo `site:reddit.com` (targeting `r/Romania`, `r/CasualRO`, `r/roFrugal` when `--region ro`) if Reddit returns `403` or `429`.
+2. **Reddit:** Queries Reddit public `.json` search and thread comments; automatically falls back to DuckDuckGo `site:reddit.com` (targeting country-specific subreddits for `ro`, `de`, `fr`, `it`, `es`) if Reddit returns `403` or `429`.
 3. **TikTok:** Collects public TikTok video/creator discovery URLs and snippets via search index.
 
 ## Usage Guidelines

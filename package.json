@@ -1,7 +1,7 @@
 {
   "name": "market-quarry",
   "version": "0.1.0",
-  "description": "Local-first, zero-API-key Market & Product Intelligence workbench with multi-region product scraping (RO/EU/US), deterministic FX/VAT analytics, VoC mining, and unit economics.",
+  "description": "Local-first, zero-API-key Market & Product Intelligence workbench with multi-region product scraping (RO/DE/FR/IT/ES/US), deterministic FX/VAT analytics, VoC mining, and unit economics.",
   "license": "MIT",
   "private": true,
   "keywords": [

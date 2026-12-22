@@ -2,7 +2,7 @@
 
 > Open-source, local-first, zero-API-key Market & Product Intelligence workbench that runs inside AI coding editors (Google Antigravity, Claude Code, Codex, Cursor) using your existing subscription.
 
-MarketQuarry separates deterministic scraping and statistical computation from AI synthesis. Playwright scripts collect multi-region marketplace listings across Romania (RO), Europe (EU), and the United States (US) alongside SERP page-1 independent DTC storefronts and Voice-of-Customer (VoC) social discussions (YouTube, Reddit, TikTok). TypeScript scripts strip regional VAT, normalize currencies via cached Frankfurter/ECB FX rates, and compute quartiles, HHI concentration, saturation scores, EAN/GTIN spreads, and cross-region arbitrage before the editor AI synthesizes qualitative GTM insights and commits everything through a shared Zod schema (`src/lib/schema.ts`) into local SQLite (`data/market.db`).
+MarketQuarry separates deterministic scraping and statistical computation from AI synthesis. Playwright scripts collect multi-region marketplace listings across Romania (RO), Germany (DE), France (FR), Italy (IT), Spain (ES), and the United States (US) alongside SERP pages 1–4 independent DTC storefronts and Voice-of-Customer (VoC) social discussions (YouTube, Reddit, TikTok). TypeScript scripts strip regional VAT, normalize currencies via cached Frankfurter/ECB FX rates, and compute quartiles, HHI concentration, saturation scores, EAN/GTIN spreads, and cross-region arbitrage before the editor AI synthesizes qualitative GTM insights and commits everything through a shared Zod schema (`src/lib/schema.ts`) into local SQLite (`data/market.db`).
 
 - **Zero External LLM API Keys:** Qualitative synthesis runs inside the user's AI coding editor session; the Next.js 15 dashboard is a deterministic local viewer and unit-economics sandbox.
 - **Verified vs. Estimated Provenance:** Scraped prices, ratings, review counts, GTIN/EAN codes, ad pixels, and verbatim quotes are tagged `verified`; modeled outputs (saturation, HHI, arbitrage scores, revenue bands, margin defaults) are tagged `estimated` with explicit formulas and source URLs.
@@ -13,7 +13,7 @@ MarketQuarry separates deterministic scraping and statistical computation from A
 
 ## Website & Discovery
 
-- [MarketQuarry Home](https://victorbalaban.com/market-quarry/): Interactive seeded demo, pipeline overview, RO/EU/US regional VAT matrix, dashboard screenshots, and quick start.
+- [MarketQuarry Home](https://victorbalaban.com/market-quarry/): Interactive seeded demo, pipeline overview, RO/DE/FR/IT/ES/US regional VAT matrix, dashboard screenshots, and quick start.
 - [Full LLM Technical Reference (llms-full.txt)](https://victorbalaban.com/market-quarry/llms-full.txt): Complete single-file specification covering CLI commands, supported sources, VAT/FX math, deterministic formulas, Zod contracts, and dashboard views.
 - [XML Sitemap](https://victorbalaban.com/market-quarry/sitemap.xml): Canonical page and screenshot index for search engines.
 - [Robots Policy](https://victorbalaban.com/market-quarry/robots.txt): Crawler directives welcoming search engines and AI bots.
@@ -30,10 +30,11 @@ MarketQuarry separates deterministic scraping and statistical computation from A
 
 ## Modular Agent Skills
 
-- [Master Orchestrator (marketquarry)](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/marketquarry/SKILL.md): Coordinates `/marketquarry <query> [--regions=RO,EU,US] [--include-dtc=true] [--type=physical|digital_saas]`.
-- [Web Commerce Scraper](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/web-commerce-scraper/SKILL.md): RO, EU, and US marketplace & comparator extraction.
-- [Independent DTC Web Scraper](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/independent-web-scraper/SKILL.md): SERP page-1 DTC discovery, GDPR banner dismissal, 4-tier extraction, CMS/pixel fingerprinting.
-- [Social & Video VoC Intel](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/social-video-intel/SKILL.md): YouTube, Reddit (including RO/EU subreddits), and TikTok evidence collection.
+- [Master Orchestrator (marketquarry)](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/marketquarry/SKILL.md): Coordinates `/marketquarry <query> [--regions=RO,DE,FR,IT,ES,US] [--include-dtc=true] [--type=physical|digital_saas]`.
+- [Web Commerce Scraper](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/web-commerce-scraper/SKILL.md): RO, DE, FR, IT, ES, and US marketplace & comparator extraction.
+- [Independent DTC Web Scraper](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/independent-web-scraper/SKILL.md): SERP pages 1–4 DTC discovery, GDPR banner dismissal, 4-tier extraction, CMS/pixel fingerprinting.
+- [Social & Video VoC Intel](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/social-video-intel/SKILL.md): YouTube, Reddit (including country-specific subreddits), and TikTok evidence collection.
 - [Market Stats Engine](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/market-stats-engine/SKILL.md): FX caching, VAT normalization, and deterministic market metrics.
 - [GTM Marketing Analyst](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/gtm-marketing-analyst/SKILL.md): Grounded pain points, ad hooks, SEO clusters, and Build vs. Beat product blueprint.
 - [Run Validator](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/run-validator/SKILL.md): Validates payloads against `MarketRunPayloadSchema` and commits atomically to SQLite.
+- [Add Region Skill](https://raw.githubusercontent.com/victorbalaban/market-quarry/main/.agents/skills/add-region/SKILL.md): Checklist and parity verifier for adding new country/market regions against the Romania (RO) benchmark.

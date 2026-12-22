@@ -1,8 +1,8 @@
-import type { ProductItem } from "./schema";
+import type { ProductItem, RegionCode } from "./schema";
 
+export type { RegionCode };
 export type DisplayCurrency = "EUR" | "RON" | "USD";
 export type TaxMode = "gross" | "net";
-export type RegionCode = "RO" | "EU" | "US";
 export type RegionFilter = "ALL" | RegionCode;
 export type ChannelFilter =
   | "ALL"

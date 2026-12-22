@@ -31,14 +31,14 @@ Inside Google Antigravity, Claude Code, Codex, or Cursor:
 
 ```text
 /marketquarry "portable espresso maker for travel and camping"
-/marketquarry "espressor portabil" --regions=RO,EU --include-dtc=true
-/marketquarry "ergonomic vertical mouse" --regions=EU,US --type=physical
+/marketquarry "espressor portabil" --regions=RO,DE,FR --include-dtc=true
+/marketquarry "ergonomic vertical mouse" --regions=DE,IT,ES,US --type=physical
 /marketquarry "invoice automation for freelancers" --type=digital_saas
 ```
 
 ### Supported Flags
-- `--regions=RO,EU,US` (default: `RO,EU,US`; supports any subset of `RO`, `EU`, `US`)
-- `--include-dtc=true|false` (default: `true`; discovers SERP page-1 independent DTC storefronts)
+- `--regions=RO,DE,FR,IT,ES,US` (default: `RO,DE,FR,IT,ES,US`; supports any subset of individual country codes — `EU` is not treated as a region)
+- `--include-dtc=true|false` (default: `true`; discovers SERP pages 1–4 independent DTC storefronts)
 - `--type=physical|digital_saas` (physical commerce/DTC vs. SaaS/digital product benchmarking)
 
 ### 6-Stage Pipeline
@@ -56,10 +56,13 @@ Inside Google Antigravity, Claude Code, Codex, or Cursor:
 | Region / Channel | Supported Sources | Tax / FX Normalization & Signals |
 | :--- | :--- | :--- |
 | **Romania (RO)** | `emag.ro`, `compari.ro`, `altex.ro`, `trendyol.ro` | Native `RON` preserved; 21% standard VAT stripped (11% reduced rate for qualifying essentials); COD (`ramburs`) & easybox parcel locker signals, EAN/GTIN matching |
-| **Europe (EU)** | `amazon.de`, `idealo.de`, `etsy.com`, `allegro.pl`, `bol.com`, `ebay.de` | `EUR`, `PLN`, `GBP` normalized via ECB FX; strips DE 19%, FR/GB/AT 20%, NL/ES/BE/CZ 21%, IT 22%, PL 23%, SE 25%, HU 27%; marketplace vs. comparator spread |
+| **Germany (DE)** | `amazon.de`, `idealo.de`, `etsy.com/de-en`, `ebay.de` | `EUR` normalized via ECB FX; strips 19% DE MwSt; Nachnahme & Packstation signals |
+| **France (FR)** | `amazon.fr`, `idealo.fr`, `etsy.com/fr`, `ebay.fr` | `EUR` normalized via ECB FX; strips 20% FR TVA; Mondial Relay & point relais signals |
+| **Italy (IT)** | `amazon.it`, `idealo.it`, `etsy.com/it`, `ebay.it` | `EUR` normalized via ECB FX; strips 22% IT IVA; contrassegno & punto ritiro signals |
+| **Spain (ES)** | `amazon.es`, `idealo.es`, `etsy.com/es`, `ebay.es` | `EUR` normalized via ECB FX; strips 21% ES IVA; contrareembolso & Punto Pack signals |
 | **United States (US)** | `amazon.com`, `etsy.com`, `walmart.com`, `ebay.com` | Native `USD` (0% VAT baseline) converted via cached Frankfurter/ECB FX; Prime/FBA signals, review velocity |
-| **Independent DTC** | SERP page-1 localized storefronts (`dtc_raw.json`) | Localized country & currency detection, GDPR overlay dismissal, Shopify/WooCommerce/custom CMS detection, Meta/TikTok/Google/Klaviyo pixels, Meta Ad Library links |
-| **Social & VoC** | YouTube, Reddit (incl. RO/EU subs), TikTok | Verbatim buyer quotes, ranked pain points, unmet feature requests, ad hook inspiration |
+| **Independent DTC** | SERP pages 1–4 localized storefronts (`dtc_raw.json`) | Per-region browser contexts, `site:.tld` boost pass, GDPR dismissal, Shopify/WooCommerce/custom CMS detection, Meta/TikTok/Google/Klaviyo pixels, Meta Ad Library links |
+| **Social & VoC** | YouTube, Reddit (incl. country-specific subs), TikTok | Verbatim buyer quotes, ranked pain points, unmet feature requests, ad hook inspiration |
 
 ---
 
@@ -78,7 +81,7 @@ Inside Google Antigravity, Claude Code, Codex, or Cursor:
   - `velocityNorm = min(100, (avgReviewVelocityMonthly / 120) * 100)`
   - `saturationScore = round(0.45 * reviewBarrier + 0.30 * concentrationNorm + 0.25 * velocityNorm)`
   - Labels: `>= 75` `very_high`, `>= 55` `high`, `>= 30` `moderate`, `< 30` `low`.
-- **Cross-Region Arbitrage & EAN/GTIN Spreads:** Matches identical `EAN`/`GTIN` SKUs and computes regional Net Ex-VAT median spreads (e.g., in the seeded `portable-espresso-maker-travel-camping` demo: 17 listings, 24,253 reviews, 4.47 weighted rating, Net Ex-VAT median €109.06, RO €120.44 vs. EU €96.55 = +24.7% spread, Arbitrage 65/100).
+- **Cross-Region Arbitrage & EAN/GTIN Spreads:** Matches identical `EAN`/`GTIN` SKUs and computes regional Net Ex-VAT median spreads (e.g., in the seeded `portable-espresso-maker-travel-camping` demo: 17 listings, 24,253 reviews, 4.47 weighted rating, Net Ex-VAT median €109.06, RO €120.44 vs. DE €107.06 vs. US €101.65 = +18.5% RO over US spread, Arbitrage 56/100).
 
 ---
 

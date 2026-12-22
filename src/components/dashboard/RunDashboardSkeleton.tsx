@@ -1,12 +1,13 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { RegionCode } from "@/lib/schema";
 
 interface RunDashboardSkeletonProps {
   id?: string;
   query?: string;
   productType?: "physical" | "digital_saas";
-  regions?: Array<"RO" | "EU" | "US">;
+  regions?: RegionCode[];
 }
 
 export function RunDashboardSkeleton({

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { RegionCode } from "./schema";
 
 export type DisplayCurrency = "EUR" | "RON" | "USD";
 export type TaxMode = "gross" | "net";
@@ -59,7 +60,6 @@ export const COUNTRY_STANDARD_VAT: Record<string, number> = {
   CH: 0.081,
   GB: 0.20,
   UK: 0.20,
-  EU: 0.20,
   US: 0.0,
 };
 
@@ -79,7 +79,6 @@ export const COUNTRY_DEFAULT_CURRENCY: Record<string, string> = {
   SK: "EUR",
   SI: "EUR",
   HR: "EUR",
-  EU: "EUR",
   PL: "PLN",
   SE: "SEK",
   DK: "DKK",
@@ -113,7 +112,7 @@ export function getDefaultVatForCountry(countryCode: string): {
 export function inferCountryAndRegionFromUrlOrPlatform(
   url: string,
   platform?: string
-): { regionCode: "RO" | "EU" | "US"; countryCode: string } {
+): { regionCode: RegionCode; countryCode: string } {
   const lowerUrl = url.toLowerCase();
   const plat = (platform || "").toLowerCase();
 
@@ -126,77 +125,77 @@ export function inferCountryAndRegionFromUrlOrPlatform(
   ) {
     return { regionCode: "RO", countryCode: "RO" };
   }
-  if (plat === "amazon_eu" || /\.de(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "DE" };
-  }
-  if (plat === "idealo") {
-    return { regionCode: "EU", countryCode: "DE" };
-  }
-  if (plat === "allegro" || /\.pl(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "PL" };
-  }
-  if (plat === "bol" || /\.nl(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "NL" };
-  }
-  if (/\.co\.uk(\/|$|\?)|\.uk(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "GB" };
-  }
   if (/\.fr(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "FR" };
+    return { regionCode: "FR", countryCode: "FR" };
   }
   if (/\.it(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "IT" };
+    return { regionCode: "IT", countryCode: "IT" };
   }
   if (/\.es(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "ES" };
+    return { regionCode: "ES", countryCode: "ES" };
+  }
+  if (plat === "idealo" || /\.de(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "DE", countryCode: "DE" };
+  }
+  if (plat === "amazon_eu") {
+    return { regionCode: "DE", countryCode: "DE" };
+  }
+  if (plat === "allegro" || /\.pl(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "DE", countryCode: "PL" };
+  }
+  if (plat === "bol" || /\.nl(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "DE", countryCode: "NL" };
+  }
+  if (/\.co\.uk(\/|$|\?)|\.uk(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "DE", countryCode: "GB" };
   }
   if (/\.at(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "AT" };
+    return { regionCode: "DE", countryCode: "AT" };
   }
   if (/\.be(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "BE" };
+    return { regionCode: "FR", countryCode: "BE" };
   }
   if (/\.cz(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "CZ" };
+    return { regionCode: "DE", countryCode: "CZ" };
   }
   if (/\.se(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "SE" };
+    return { regionCode: "DE", countryCode: "SE" };
   }
   if (/\.dk(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "DK" };
+    return { regionCode: "DE", countryCode: "DK" };
   }
   if (/\.hu(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "HU" };
+    return { regionCode: "DE", countryCode: "HU" };
   }
   if (/\.ch(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "CH" };
+    return { regionCode: "DE", countryCode: "CH" };
   }
   if (/\.ie(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "IE" };
+    return { regionCode: "DE", countryCode: "IE" };
   }
   if (/\.pt(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "PT" };
+    return { regionCode: "ES", countryCode: "PT" };
   }
   if (/\.fi(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "FI" };
+    return { regionCode: "DE", countryCode: "FI" };
   }
   if (/\.gr(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "GR" };
+    return { regionCode: "IT", countryCode: "GR" };
   }
   if (/\.bg(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "BG" };
+    return { regionCode: "DE", countryCode: "BG" };
   }
   if (/\.hr(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "HR" };
+    return { regionCode: "DE", countryCode: "HR" };
   }
   if (/\.sk(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "SK" };
+    return { regionCode: "DE", countryCode: "SK" };
   }
   if (/\.si(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "SI" };
+    return { regionCode: "DE", countryCode: "SI" };
   }
   if (/\.eu(\/|$|\?)/.test(lowerUrl)) {
-    return { regionCode: "EU", countryCode: "EU" };
+    return { regionCode: "DE", countryCode: "EU" };
   }
   return { regionCode: "US", countryCode: "US" };
 }

@@ -482,7 +482,7 @@ export function OverviewView({
                 {hasActiveFilters ? <GlobalRunBadge /> : null}
               </CardTitle>
               <CardDescription className="text-xs">
-                Apples-to-apples comparison stripping RO (21%) &amp; EU (19–23%) VAT when Net mode is active
+                Apples-to-apples comparison stripping RO (21%), DE (19%), FR (20%), IT (22%) &amp; ES (21%) VAT when Net mode is active
               </CardDescription>
               <CardAction>
                 <DataIntegrityBadge

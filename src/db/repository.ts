@@ -21,6 +21,8 @@ import {
   ProductTypeSchema,
   ProvenanceSchema,
   QuoteEvidenceSchema,
+  REGION_CODES,
+  RegionCode,
   RegionCodeSchema,
   RunStageSchema,
   ShippingSignalsSchema,
@@ -29,12 +31,36 @@ import {
 } from "@/lib/schema";
 import { z } from "zod";
 
+const DEFAULT_REGIONS: RegionCode[] = [...REGION_CODES];
+const DEFAULT_REGIONS_JSON = JSON.stringify(REGION_CODES);
+
+function parseStoredRegions(rawJson: string | null | undefined): RegionCode[] {
+  try {
+    const parsed = JSON.parse(rawJson || DEFAULT_REGIONS_JSON);
+    if (!Array.isArray(parsed)) return [...DEFAULT_REGIONS];
+    const expanded: string[] = [];
+    for (const item of parsed) {
+      if (item === "EU") {
+        expanded.push("DE", "FR", "IT", "ES");
+      } else {
+        expanded.push(item);
+      }
+    }
+    const valid = z
+      .array(RegionCodeSchema)
+      .parse(expanded.filter((r) => (REGION_CODES as readonly string[]).includes(r)));
+    return valid.length > 0 ? Array.from(new Set(valid)) : [...DEFAULT_REGIONS];
+  } catch {
+    return [...DEFAULT_REGIONS];
+  }
+}
+
 export interface RunSummary {
   id: string;
   slug: string;
   query: string;
   productType: "physical" | "digital_saas";
-  regions: Array<"RO" | "EU" | "US">;
+  regions: RegionCode[];
   status: z.infer<typeof RunStageSchema>;
   progressPercent: number;
   stageMessage: string;
@@ -72,12 +98,7 @@ export function listRunSummaries(): RunSummary[] {
       }
     }
 
-    let regions: Array<"RO" | "EU" | "US"> = ["RO", "EU", "US"];
-    try {
-      regions = z.array(RegionCodeSchema).parse(JSON.parse(row.regionsJson || '["RO","EU","US"]'));
-    } catch {
-      regions = ["RO", "EU", "US"];
-    }
+    const regions = parseStoredRegions(row.regionsJson);
 
     return {
       id: row.id,
@@ -111,12 +132,7 @@ export function getRunStatusByIdOrSlug(idOrSlug: string) {
     .array(StageHistoryEntrySchema)
     .parse(JSON.parse(row.stageHistoryJson || "[]"));
 
-  let regions: Array<"RO" | "EU" | "US"> = ["RO", "EU", "US"];
-  try {
-    regions = z.array(RegionCodeSchema).parse(JSON.parse(row.regionsJson || '["RO","EU","US"]'));
-  } catch {
-    regions = ["RO", "EU", "US"];
-  }
+  const regions = parseStoredRegions(row.regionsJson);
 
   return {
     id: row.id,
@@ -280,12 +296,7 @@ export function getFullRunByIdOrSlug(idOrSlug: string): MarketRunPayload | null 
     return null;
   }
 
-  let regions: Array<"RO" | "EU" | "US"> = ["RO", "EU", "US"];
-  try {
-    regions = z.array(RegionCodeSchema).parse(JSON.parse(row.regionsJson || '["RO","EU","US"]'));
-  } catch {
-    regions = ["RO", "EU", "US"];
-  }
+  const regions = parseStoredRegions(row.regionsJson);
 
   const payload: MarketRunPayload = {
     id: row.id,
@@ -480,7 +491,7 @@ export function initializeOrUpdateRunProgress(params: {
   slug: string;
   query: string;
   productType: "physical" | "digital_saas";
-  regions?: Array<"RO" | "EU" | "US">;
+  regions?: RegionCode[];
   includeDtc?: boolean;
   status: z.infer<typeof RunStageSchema>;
   progressPercent: number;
@@ -505,7 +516,7 @@ export function initializeOrUpdateRunProgress(params: {
         slug: params.slug,
         query: params.query,
         productType: params.productType,
-        regionsJson: JSON.stringify(params.regions ?? ["RO", "EU", "US"]),
+        regionsJson: JSON.stringify(params.regions ?? DEFAULT_REGIONS),
         includeDtc: params.includeDtc ?? true,
         status: params.status,
         progressPercent: params.progressPercent,

@@ -9,7 +9,7 @@
 
   <p>
     <strong>Local-first, zero-API-key Market &amp; Product Intelligence workbench.</strong><br />
-    Multi-region e-commerce product scraping (RO, EU, US + independent DTC), deterministic FX/VAT analytics, Voice-of-Customer mining, and unit economics—running directly inside your AI coding editor (<strong>Google Antigravity</strong>, <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Cursor</strong>) using your existing subscription.
+    Multi-region e-commerce product scraping (RO, DE, FR, IT, ES, US + independent DTC), deterministic FX/VAT analytics, Voice-of-Customer mining, and unit economics—running directly inside your AI coding editor (<strong>Google Antigravity</strong>, <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Cursor</strong>) using your existing subscription.
   </p>
 
   <p>
@@ -34,7 +34,7 @@ Most market research and product-scraping tools are either locked behind expensi
 **MarketQuarry** separates **deterministic data collection & math** from **AI synthesis**:
 
 - **Zero External LLM API Keys:** All qualitative synthesis happens inside your AI coding editor session using your existing subscription. The Next.js dashboard is a fast, deterministic local viewer and unit-economics sandbox.
-- **Multi-Region & Cross-Border Ready:** Scrapes marketplaces and SERP page-1 independent DTC storefronts across **Romania (RO)**, **Europe (EU)**, and the **United States (US)**, stripping regional VAT and normalizing to Gross & Net `EUR`, `RON`, and `USD` via cached Frankfurter/ECB FX rates.
+- **Multi-Region & Cross-Border Ready:** Scrapes marketplaces and SERP pages 1–4 independent DTC storefronts across **Romania (RO)**, **Germany (DE)**, **France (FR)**, **Italy (IT)**, **Spain (ES)**, and the **United States (US)**, stripping regional VAT and normalizing to Gross & Net `EUR`, `RON`, and `USD` via cached Frankfurter/ECB FX rates.
 - **Verified vs. Estimated Provenance:** Every scraped listing and verbatim quote is tagged `verified`; modeled outputs (revenue bands, saturation, HHI, arbitrage scores) are tagged `estimated` with explicit formulas, confidence levels, and source URLs.
 - **Local-First SQLite Storage:** All runs, FX caches, and raw scrapes stay on your machine in `data/market.db` and `data/runs/`.
 
@@ -45,10 +45,13 @@ Most market research and product-scraping tools are either locked behind expensi
 | Region / Channel | Sources | Normalization & Signals |
 | :--- | :--- | :--- |
 | **Romania (RO)** | `emag.ro`, `compari.ro`, `altex.ro`, `trendyol.ro` | Native `RON` preserved; 21% VAT stripped for Net EUR/USD comparison |
-| **Europe (EU)** | `amazon.de`, `idealo.de`, `etsy.com`, `allegro.pl`, `bol.com`, `ebay.de` | `EUR` / `PLN` / `GBP` normalized via ECB FX; regional VAT stripped (DE 19%, FR/UK 20%, NL 21%, PL 23%) |
+| **Germany (DE)** | `amazon.de`, `idealo.de`, `etsy.com/de-en`, `ebay.de` | `EUR` normalized via ECB FX; strips 19% DE MwSt |
+| **France (FR)** | `amazon.fr`, `idealo.fr`, `etsy.com/fr`, `ebay.fr` | `EUR` normalized via ECB FX; strips 20% FR TVA |
+| **Italy (IT)** | `amazon.it`, `idealo.it`, `etsy.com/it`, `ebay.it` | `EUR` normalized via ECB FX; strips 22% IT IVA |
+| **Spain (ES)** | `amazon.es`, `idealo.es`, `etsy.com/es`, `ebay.es` | `EUR` normalized via ECB FX; strips 21% ES IVA |
 | **United States (US)** | `amazon.com`, `etsy.com`, `walmart.com`, `ebay.com` | Native `USD` (0% VAT baseline) |
 | **Independent DTC** | SERP page-1 localized storefronts (`dtc_raw.json`) | 4-tier Schema.org / Shopify / CTA / DOM extractor, CMS & ad pixel fingerprinting, local shipping signals |
-| **Social & VoC** | YouTube, Reddit (incl. RO/EU subreddits), TikTok | Video transcripts/metadata, community threads, verbatim buyer pain points & ad hooks |
+| **Social & VoC** | YouTube, Reddit (incl. country-specific subreddits), TikTok | Video transcripts/metadata, community threads, verbatim buyer pain points & ad hooks |
 
 ---
 
@@ -57,7 +60,7 @@ Most market research and product-scraping tools are either locked behind expensi
 ```mermaid
 flowchart LR
   A["/marketquarry query"] --> B["init_run.ts\nSQLite + Run Dir"]
-  B --> C["scrape_commerce.ts\nRO / EU / US + DTC"]
+  B --> C["scrape_commerce.ts\nRO / DE / FR / IT / ES / US + DTC"]
   B --> D["scrape_social.ts\nYouTube / Reddit / TikTok"]
   C --> E["compute_stats.ts\nECB FX + VAT + HHI + IQR"]
   D --> F["Editor AI Synthesis\nsynthesis.json"]
@@ -108,8 +111,8 @@ Run a full multi-region research pipeline directly from your editor chat:
 With optional flags:
 
 ```text
-/marketquarry "espressor portabil" --regions=RO,EU --include-dtc=true
-/marketquarry "ergonomic vertical mouse" --regions=EU,US --type=physical
+/marketquarry "espressor portabil" --regions=RO,DE,FR --include-dtc=true
+/marketquarry "ergonomic vertical mouse" --regions=DE,IT,ES,US --type=physical
 /marketquarry "invoice automation for freelancers" --type=digital_saas
 ```
 

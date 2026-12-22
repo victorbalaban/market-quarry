@@ -15,7 +15,8 @@ export const HttpUrlSchema = z
     }
   }, "URL must use http or https protocol");
 
-export const RegionCodeSchema = z.enum(["RO", "EU", "US"]);
+export const REGION_CODES = ["RO", "DE", "FR", "IT", "ES", "US"] as const;
+export const RegionCodeSchema = z.enum(REGION_CODES);
 export type RegionCode = z.infer<typeof RegionCodeSchema>;
 
 export const ChannelTypeSchema = z.enum([
@@ -415,7 +416,7 @@ export const MarketRunPayloadSchema = z.object({
   slug: z.string().min(1),
   query: z.string().min(1),
   productType: ProductTypeSchema,
-  regions: z.array(RegionCodeSchema).default(["RO", "EU", "US"]),
+  regions: z.array(RegionCodeSchema).default([...REGION_CODES]),
   includeDtc: z.boolean().default(true),
   status: RunStageSchema,
   progressPercent: z.number().int().min(0).max(100),
