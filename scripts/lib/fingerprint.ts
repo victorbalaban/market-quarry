@@ -63,43 +63,108 @@ export function detectCmsPlatform(html: string): CmsPlatform {
   return "Custom";
 }
 
-export function detectTrackingPixels(html: string): string[] {
+export function detectTrackingPixels(html: string, networkUrls: string[] = []): string[] {
   const lower = html.toLowerCase();
-  const pixels: string[] = [];
+  const net = networkUrls.map((u) => u.toLowerCase());
+  const pixels = new Set<string>();
+
+  const netHas = (needles: string[]) => net.some((u) => needles.some((n) => u.includes(n)));
 
   if (
     lower.includes("connect.facebook.net") ||
     lower.includes("fbq(") ||
-    lower.includes("facebook-pixel")
+    lower.includes("facebook-pixel") ||
+    lower.includes("meta-pixel") ||
+    netHas(["connect.facebook.net", "facebook.com/tr", "fbevents.js"])
   ) {
-    pixels.push("Meta Pixel");
+    pixels.add("Meta Pixel");
   }
   if (
     lower.includes("analytics.tiktok.com") ||
     lower.includes("ttq.track") ||
-    lower.includes("ttq.load")
+    lower.includes("ttq.load") ||
+    netHas(["analytics.tiktok.com", "tiktok.com/api/v2/pixel"])
   ) {
-    pixels.push("TikTok Pixel");
+    pixels.add("TikTok Pixel");
   }
   if (
     lower.includes("googletagmanager.com/gtag") ||
     lower.includes("googleadservices.com") ||
     lower.includes("gtag('config'") ||
-    lower.includes('gtag("config"')
+    lower.includes('gtag("config"') ||
+    netHas(["googleadservices.com", "google.com/pagead", "doubleclick.net"])
   ) {
-    pixels.push("Google Ads / gtag");
+    pixels.add("Google Ads / gtag");
+  }
+  if (
+    lower.includes("google-analytics.com/g/collect") ||
+    /g-[a-z0-9]{8,12}/.test(lower) ||
+    netHas(["google-analytics.com/g/collect", "analytics.google.com/g/collect"])
+  ) {
+    pixels.add("GA4");
   }
   if (
     lower.includes("googletagmanager.com/gtm.js") ||
-    /gtm-[a-z0-9]{5,10}/.test(lower)
+    /gtm-[a-z0-9]{5,10}/.test(lower) ||
+    netHas(["googletagmanager.com/gtm.js"])
   ) {
-    pixels.push("GTM");
+    pixels.add("GTM");
   }
-  if (lower.includes("static.klaviyo.com") || lower.includes("_learnq")) {
-    pixels.push("Klaviyo");
+  if (
+    lower.includes("static.klaviyo.com") ||
+    lower.includes("_learnq") ||
+    netHas(["static.klaviyo.com", "a.klaviyo.com"])
+  ) {
+    pixels.add("Klaviyo");
+  }
+  if (
+    lower.includes("omnisrc.com") ||
+    lower.includes("omnisend") ||
+    netHas(["omnisrc.com", "omnisendlink.com"])
+  ) {
+    pixels.add("Omnisend");
+  }
+  if (
+    lower.includes("ct.pinterest.com") ||
+    lower.includes("pintrk(") ||
+    netHas(["ct.pinterest.com", "s.pinimg.com/ct/"])
+  ) {
+    pixels.add("Pinterest Tag");
+  }
+  if (
+    lower.includes("sc-static.net/scevent") ||
+    lower.includes("snaptr(") ||
+    netHas(["sc-static.net/scevent", "tr.snapchat.com"])
+  ) {
+    pixels.add("Snap Pixel");
+  }
+  if (
+    lower.includes("clarity.ms/tag") ||
+    netHas(["clarity.ms/tag", "c.clarity.ms"])
+  ) {
+    pixels.add("Microsoft Clarity");
+  }
+  if (
+    lower.includes("static.hotjar.com") ||
+    netHas(["static.hotjar.com", "script.hotjar.com"])
+  ) {
+    pixels.add("Hotjar");
+  }
+  if (
+    lower.includes("snap.licdn.com") ||
+    netHas(["snap.licdn.com", "px.ads.linkedin.com"])
+  ) {
+    pixels.add("LinkedIn Insight");
+  }
+  if (
+    lower.includes("web-pixels-manager") ||
+    lower.includes("shopify.loadfeatures") && lower.includes("pixel") ||
+    netHas(["/wpm/", "monorail-edge.shopifysvc.com"])
+  ) {
+    pixels.add("Shopify Web Pixels");
   }
 
-  return pixels;
+  return Array.from(pixels);
 }
 
 export function extractShippingSignals(
@@ -180,9 +245,10 @@ export function fingerprintStorefront(params: {
   url: string;
   countryCode: string;
   jsonLdAvailability?: string | null;
+  networkUrls?: string[];
 }): StorefrontFingerprint {
   const cmsPlatform = detectCmsPlatform(params.html);
-  const trackingPixels = detectTrackingPixels(params.html);
+  const trackingPixels = detectTrackingPixels(params.html, params.networkUrls ?? []);
   const shippingSignals = extractShippingSignals(
     params.html,
     params.bodyText,

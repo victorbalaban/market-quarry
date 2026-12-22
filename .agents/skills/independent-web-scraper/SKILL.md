@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Node.js >= 20, Playwright, and local Chrome or Chromium binary.
 metadata:
   author: MarketQuarry
-  version: "1.0"
+  version: "1.1"
 allowed-tools: Bash Read
 ---
 
@@ -22,7 +22,8 @@ Discovers and extracts independent brand/retailer storefronts outside major mark
   2. **Tier 2:** Shopify `/products/<handle>.json` endpoint, OpenGraph `product:price:amount` / `og:price:amount`, and microdata `itemprop="price"`.
   3. **Tier 3:** Price + currency regex proximity to localized Add-to-Cart CTAs (`Adaugă în coș`, `Add to cart`, `In den Warenkorb`, `Ajouter au panier`).
   4. **Tier 4:** Rendered Playwright DOM fallback with shipping-fee string filtering.
-- `scripts/lib/fingerprint.ts`: Detects CMS (`Shopify`, `WooCommerce`, `Gomag`, `MerchantPro`, `PrestaShop`, `OpenCart`, `Shopware`, `Magento`, `Custom`), ad stack (`Meta Pixel`, `TikTok Pixel`, `Google Ads / gtag`, `Klaviyo`), local shipping signals (`ramburs` COD, `easybox`/locker, free-shipping thresholds, stock), and builds a direct Meta Ad Library URL when Meta Pixel is active.
+- `scripts/lib/fingerprint.ts`: Detects CMS (`Shopify`, `WooCommerce`, `Gomag`, `MerchantPro`, `PrestaShop`, `OpenCart`, `Shopware`, `Magento`, `Custom`), ad/tracking stack via **HTML + runtime network requests (`page.on("request")` captured through GDPR dismissal)** (`Meta Pixel`, `TikTok Pixel`, `Google Ads / gtag`, `GA4`, `GTM`, `Klaviyo`, `Omnisend`, `Pinterest Tag`, `Snap Pixel`, `Microsoft Clarity`, `Hotjar`, `LinkedIn Insight`, `Shopify Web Pixels`), local shipping signals (`ramburs` COD, `easybox`/locker, free-shipping thresholds, stock), and builds a direct Meta Ad Library URL when Meta Pixel is active.
+- **Shopify Bestseller Rank:** Probes `/collections/all?sort_by=best-selling` once per Shopify origin (cached, SSRF-safe) to populate `salesSignals.bestsellerRank` for extracted product handles.
 
 ## Execution
 

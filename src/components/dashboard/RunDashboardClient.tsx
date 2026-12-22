@@ -21,6 +21,7 @@ import { BlueprintSandboxView } from "@/components/dashboard/BlueprintSandboxVie
 import { MarketingSalesView } from "@/components/dashboard/MarketingSalesView";
 import { OverviewView } from "@/components/dashboard/OverviewView";
 import { ProductsTableView } from "@/components/dashboard/ProductsTableView";
+import { SalesDemandView } from "@/components/dashboard/SalesDemandView";
 import { VocSocialView } from "@/components/dashboard/VocSocialView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,7 +80,7 @@ interface RunDashboardClientProps {
   payload: MarketRunPayload | null;
 }
 
-const TAB_KEYS = ["overview", "products", "voc", "marketing", "blueprint"] as const;
+const TAB_KEYS = ["overview", "products", "voc", "sales", "marketing", "blueprint"] as const;
 type DashboardTab = (typeof TAB_KEYS)[number];
 
 function isDashboardTab(value: string | null): value is DashboardTab {
@@ -87,6 +88,7 @@ function isDashboardTab(value: string | null): value is DashboardTab {
     value === "overview" ||
     value === "products" ||
     value === "voc" ||
+    value === "sales" ||
     value === "marketing" ||
     value === "blueprint"
   );
@@ -504,15 +506,22 @@ export function RunDashboardClient({ status, payload }: RunDashboardClientProps)
                   </Badge>
                 </TabsTrigger>
                 <TabsTrigger
-                  value="marketing"
-                  title="Marketing & Sales (4)"
+                  value="sales"
+                  title="Sales & Demand (4)"
                   className={PRIMARY_TAB_CLASS}
                 >
-                  Marketing &amp; Sales
+                  Sales &amp; Demand
+                </TabsTrigger>
+                <TabsTrigger
+                  value="marketing"
+                  title="Marketing & Growth (5)"
+                  className={PRIMARY_TAB_CLASS}
+                >
+                  Marketing &amp; Growth
                 </TabsTrigger>
                 <TabsTrigger
                   value="blueprint"
-                  title="Build Blueprint & Margin Sandbox (5)"
+                  title="Build Blueprint & Margin Sandbox (6)"
                   className={PRIMARY_TAB_CLASS}
                 >
                   Build Blueprint &amp; Margin Sandbox
@@ -741,9 +750,27 @@ export function RunDashboardClient({ status, payload }: RunDashboardClientProps)
               />
             </TabsContent>
 
+            <TabsContent value="sales" className="mq-tab-panel mt-0">
+              <SalesDemandView
+                gtm={payload.gtm}
+                products={payload.products}
+                analytics={payload.analytics}
+                productType={payload.productType}
+                searchIntel={payload.searchIntel}
+                adIntel={payload.adIntel}
+                historicalVelocity={payload.historicalVelocity}
+                onInspectProvenance={setProvenanceTarget}
+              />
+            </TabsContent>
+
             <TabsContent value="marketing" className="mq-tab-panel mt-0">
               <MarketingSalesView
                 gtm={payload.gtm}
+                products={payload.products}
+                analytics={payload.analytics}
+                searchIntel={payload.searchIntel}
+                adIntel={payload.adIntel}
+                runId={payload.id}
                 onInspectProvenance={setProvenanceTarget}
               />
             </TabsContent>

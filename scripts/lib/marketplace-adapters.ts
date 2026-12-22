@@ -10,6 +10,7 @@ import type {
   ProductItem,
   ProductPlatform,
   RegionCode,
+  SalesSignals,
 } from "../../src/lib/schema";
 import { parseLocalizedPrice, type FxTable } from "./currency";
 import { dismissGdprConsent } from "./gdpr-dismiss";
@@ -19,6 +20,13 @@ import {
   searchWebIndexWithFallback,
   slugifyQuery,
 } from "./run-utils";
+import {
+  parseAmazonSalesSignals,
+  parseEbaySalesSignals,
+  parseEtsySalesSignals,
+  parseLocalRetailerSalesSignals,
+  resolveVelocityFromSignals,
+} from "./sales-signals";
 import { isRelevantToQuery } from "./serp-discovery";
 
 export interface SourceDiagnostic {
@@ -142,6 +150,7 @@ export function makeProductItem(params: {
   fx: FxTable;
   nowIso: string;
   confidence?: "high" | "medium" | "low";
+  salesSignals?: SalesSignals;
 }): ProductItem {
   const inferred = inferCountryAndRegionFromUrlOrPlatform(params.url, params.platform);
   const countryCode = params.countryCode || inferred.countryCode;
@@ -167,6 +176,59 @@ export function makeProductItem(params: {
   if (params.rawCurrency.toUpperCase() !== expectedCur) {
     specs.push(`Geo-FX (${params.rawCurrency.toUpperCase()} on ${countryCode} store)`);
   }
+  if (params.salesSignals?.monthlyBoughtMin) {
+    specs.push(`${params.salesSignals.monthlyBoughtMin.toLocaleString()}+/mo bought`);
+  }
+  if (params.salesSignals?.soldCountCumulative) {
+    specs.push(`${params.salesSignals.soldCountCumulative.toLocaleString()} sold`);
+  }
+  if (params.salesSignals?.inCartCount) {
+    specs.push(`${params.salesSignals.inCartCount.toLocaleString()} in cart`);
+  }
+  if (params.salesSignals?.badges?.length) {
+    specs.push(params.salesSignals.badges[0]);
+  }
+
+  const vel = resolveVelocityFromSignals(params.reviewCount, params.salesSignals);
+  const finalSalesSignals: SalesSignals | undefined = params.salesSignals
+    ? {
+        ...params.salesSignals,
+        velocitySource: vel.velocitySource,
+      }
+    : vel.velocitySource !== "none"
+      ? {
+          monthlyBoughtMin: null,
+          monthlyBoughtLabel: null,
+          bsrRank: null,
+          bsrCategory: null,
+          soldCountCumulative: null,
+          watcherCount: null,
+          inCartCount: null,
+          shopTotalSales: null,
+          bestsellerRank: null,
+          stockScarcityLabel: null,
+          badges: [],
+          recentReviewVelocityMonthly: null,
+          velocitySource: vel.velocitySource,
+        }
+      : undefined;
+
+  const hasObservedSales = Boolean(
+    params.salesSignals?.monthlyBoughtMin ||
+      params.salesSignals?.soldCountCumulative ||
+      params.salesSignals?.inCartCount ||
+      params.salesSignals?.bestsellerRank
+  );
+  const velocityNote =
+    vel.velocitySource === "observed_monthly_bought"
+      ? `Observed Amazon bought badge (${params.salesSignals?.monthlyBoughtLabel ?? `${params.salesSignals?.monthlyBoughtMin}+/mo`}).`
+      : vel.velocitySource === "ebay_sold"
+        ? `Observed eBay cumulative sold (${params.salesSignals?.soldCountCumulative}).`
+        : vel.velocitySource === "etsy_cart_sales"
+          ? `Observed Etsy cart/shop-sales signal.`
+          : vel.velocitySource === "review_count_36mo_fallback"
+            ? `Velocity assumes capped 36-mo baseline.`
+            : `No review velocity signal observed.`;
 
   return {
     id: `prod_${params.idPrefix}_${slug}_${params.index}`,
@@ -194,13 +256,11 @@ export function makeProductItem(params: {
     netPriceEur: norm.netPriceEur,
     grossPriceEur: norm.grossPriceEur,
     trackingPixels: [],
+    salesSignals: finalSalesSignals,
     metaAdLibraryUrl: null,
     rating: params.rating,
     reviewCount: params.reviewCount,
-    reviewVelocityMonthly:
-      params.reviewCount > 0
-        ? Math.min(120, Math.max(1, Math.round(params.reviewCount / 36)))
-        : null,
+    reviewVelocityMonthly: vel.reviewVelocityMonthly,
     pricingModel: "one_time",
     fulfillmentOrDelivery: params.fulfillment,
     specs,
@@ -209,7 +269,7 @@ export function makeProductItem(params: {
       params.confidence ??
       (params.rawCurrency.toUpperCase() !== expectedCur
         ? "medium"
-        : params.rating !== null
+        : params.rating !== null || hasObservedSales
           ? "high"
           : "medium"),
     provenance: {
@@ -218,12 +278,12 @@ export function makeProductItem(params: {
         params.confidence ??
         (params.rawCurrency.toUpperCase() !== expectedCur
           ? "medium"
-          : params.rating !== null
+          : params.rating !== null || hasObservedSales
             ? "high"
             : "medium"),
       sourceUrls: [canonicalUrl],
       quotes: [],
-      methodology: `${params.methodology} FX=${params.fx.source} (${params.fx.fetchedAt}). Velocity assumes capped 36-mo baseline.`,
+      methodology: `${params.methodology} FX=${params.fx.source} (${params.fx.fetchedAt}). ${velocityNote}`,
       sampleSize: 1,
     },
     scrapedAt: params.nowIso,
@@ -394,6 +454,7 @@ export async function scrapeAmazonAdapter(
             ?.textContent?.trim() ||
           "";
         const brandText = el.querySelector("h5 .a-size-base-plus")?.textContent?.trim() || "";
+        const cardText = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 1200);
         return {
           asin,
           title: titleEl?.textContent?.trim() || "",
@@ -401,6 +462,7 @@ export async function scrapeAmazonAdapter(
           ratingText,
           reviewText,
           brandText,
+          cardText,
         };
       });
     });
@@ -418,6 +480,7 @@ export async function scrapeAmazonAdapter(
       const parsedPrice = parseLocalizedPrice(c.priceWhole, opts.defaultCurrency);
       if (!parsedPrice || !isSupportedCurrency(parsedPrice.currency, fx.ratesFromEur)) continue;
       if (parsedPrice.currency.toUpperCase() !== opts.defaultCurrency) geoFxCount++;
+      const salesSignals = parseAmazonSalesSignals(c.cardText);
       items.push(
         makeProductItem({
           idPrefix: opts.idPrefix,
@@ -435,6 +498,7 @@ export async function scrapeAmazonAdapter(
           reviewCount: parseCountInt(c.reviewText),
           fulfillment: opts.fulfillment,
           methodology: `Scraped ${opts.domain} search DOM.`,
+          salesSignals,
           fx,
           nowIso,
         })
@@ -543,7 +607,8 @@ export async function scrapeEmagAdapter(
         const reviewText =
           el.querySelector(".star-rating-text .hidden-xs, .rating-count")?.textContent?.trim() ||
           "";
-        return { title, href, priceStr, ratingText, reviewText };
+        const cardText = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 900);
+        return { title, href, priceStr, ratingText, reviewText, cardText };
       });
     });
 
@@ -575,6 +640,7 @@ export async function scrapeEmagAdapter(
           reviewCount: parseCountInt(c.reviewText),
           fulfillment: "eMAG Romania / easybox",
           methodology: "Scraped eMAG.ro search results.",
+          salesSignals: parseLocalRetailerSalesSignals(c.cardText),
           fx,
           nowIso,
         })
@@ -924,11 +990,13 @@ export async function scrapeTrendyolRoAdapter(
           el.querySelector(".prdct-desc-cntnr-name, [class*='product-name']")?.textContent?.trim() || "";
         const priceStr =
           el.querySelector(".prc-box-dscntd, .price-item, [class*='price']")?.textContent?.trim() || "";
+        const cardText = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 900);
         return {
           title: `${brand} ${name}`.trim(),
           brand,
           href: linkEl?.href || "",
           priceStr,
+          cardText,
         };
       });
     });
@@ -957,6 +1025,7 @@ export async function scrapeTrendyolRoAdapter(
           reviewCount: 0,
           fulfillment: "Trendyol RO",
           methodology: "Scraped Trendyol Romania search cards.",
+          salesSignals: parseLocalRetailerSalesSignals(c.cardText),
           fx,
           nowIso,
         })
@@ -1064,10 +1133,20 @@ export async function scrapeEtsyAdapter(
           el.querySelector("[class*='price']")?.textContent?.trim() ||
           "";
         const sym = el.querySelector(".currency-symbol")?.textContent?.trim() || "";
+        const ratingVal =
+          el.querySelector('[data-rating], input[name="rating"]')?.getAttribute("value") ||
+          el.querySelector('[aria-label*="out of 5"], [aria-label*="von 5"], [aria-label*="sur 5"], [aria-label*="su 5"], [aria-label*="de 5"]')?.getAttribute("aria-label") ||
+          "";
+        const reviewStr =
+          el.querySelector('[class*="rating-count"], .wt-text-caption')?.textContent?.trim() || "";
+        const cardText = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 900);
         return {
           title,
           href: linkEl?.href || "",
           priceStr: `${sym}${priceStr}`.trim(),
+          ratingVal,
+          reviewStr,
+          cardText,
         };
       });
     });
@@ -1092,10 +1171,11 @@ export async function scrapeEtsyAdapter(
           rawCurrency: parsed.currency,
           regionCode: opts.regionCode,
           countryCode: opts.countryCode,
-          rating: null,
-          reviewCount: 0,
+          rating: parseRating(c.ratingVal),
+          reviewCount: parseCountInt(c.reviewStr),
           fulfillment: `Etsy ${opts.regionCode} Marketplace`,
           methodology: `Scraped Etsy ${opts.regionCode} search cards.`,
+          salesSignals: parseEtsySalesSignals(c.cardText),
           fx,
           nowIso,
         })
@@ -1367,7 +1447,8 @@ export async function scrapeEbayAdapter(
         const href =
           (el.querySelector("a.s-item__link, a.s-card__link, a[href*='/itm/']") as HTMLAnchorElement | null)
             ?.href || "";
-        return { title, priceText, href };
+        const cardText = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 900);
+        return { title, priceText, href, cardText };
       });
     });
 
@@ -1400,6 +1481,7 @@ export async function scrapeEbayAdapter(
           reviewCount: 0,
           fulfillment: `${opts.domain} Buy-It-Now`,
           methodology: `Scraped ${opts.domain} Buy-It-Now listings.`,
+          salesSignals: parseEbaySalesSignals(c.cardText),
           fx,
           nowIso,
         })

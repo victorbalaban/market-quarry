@@ -5,6 +5,13 @@ import {
   type FxRatesFromEur,
 } from "./fx-vat";
 import {
+  computeSalesVelocitySummary,
+  computeVerifiedPositioningPoints,
+  computeVerifiedPricingTiers,
+  isMeaningfulBrand,
+  quantile,
+} from "./marketing-metrics";
+import {
   REGION_CODES,
   type Confidence,
   type EanSkuSpread,
@@ -17,20 +24,15 @@ import {
   type ScatterPoint,
 } from "./schema";
 
+export {
+  computeSalesVelocitySummary,
+  computeVerifiedPositioningPoints,
+  computeVerifiedPricingTiers,
+  quantile,
+};
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
-}
-
-export function quantile(sorted: number[], q: number): number {
-  if (sorted.length === 0) return 0;
-  if (sorted.length === 1) return sorted[0];
-  const pos = (sorted.length - 1) * q;
-  const base = Math.floor(pos);
-  const rest = pos - base;
-  if (sorted[base + 1] !== undefined) {
-    return sorted[base] + rest * (sorted[base + 1] - sorted[base]);
-  }
-  return sorted[base];
 }
 
 export function buildPriceHistogram(prices: number[], binCount = 6): PriceHistogramBin[] {
@@ -94,46 +96,6 @@ export function buildPriceHistogram(prices: number[], binCount = 6): PriceHistog
   }
 
   return bins;
-}
-
-const GENERIC_PLACEHOLDER_BRANDS = new Set([
-  "",
-  "unknown",
-  "unbranded",
-  "generic",
-  "marketplace",
-  "etsy seller",
-  "ro retailer",
-  "de retailer",
-  "fr retailer",
-  "it retailer",
-  "es retailer",
-  "eu retailer",
-  "amazon",
-  "ebay",
-  "lampa",
-  "lamp",
-  "modern",
-  "white",
-  "black",
-  "rgb",
-  "led",
-  "set",
-  "cordless",
-  "reading",
-  "portable",
-  "mini",
-  "smart",
-  "wooden",
-  "wood",
-]);
-
-function isMeaningfulBrand(brand: string): boolean {
-  const clean = brand.trim().toLowerCase();
-  if (clean.length < 2) return false;
-  if (GENERIC_PLACEHOLDER_BRANDS.has(clean)) return false;
-  if (/^\d/.test(clean)) return false;
-  return true;
 }
 
 const VALID_GTIN_RE = /^(?:\d{8}|\d{12,14})$/;
@@ -463,34 +425,48 @@ export function computeMarketAnalytics(
         }`
       : `Cross-region comparison activates once 2+ regions have at least 3 listings each.`;
 
-  // Transparent revenue band estimation
+  // Transparent revenue band estimation anchored on verified monthly bought badges when present
   const lowMult = productType === "physical" ? 35 : 50;
   const midMult = productType === "physical" ? 55 : 90;
   const highMult = productType === "physical" ? 85 : 150;
 
+  let observedMonthlyBoughtCount = 0;
   const monthlyLowUsd = Math.round(
-    products.reduce(
-      (acc, p) => acc + (p.reviewVelocityMonthly ?? 0) * lowMult * p.price,
-      0
-    )
+    products.reduce((acc, p) => {
+      const bought = p.salesSignals?.monthlyBoughtMin;
+      if (bought && bought > 0) {
+        observedMonthlyBoughtCount++;
+        return acc + bought * p.price;
+      }
+      return acc + (p.reviewVelocityMonthly ?? 0) * lowMult * p.price;
+    }, 0)
   );
   const monthlyMidUsd = Math.round(
-    products.reduce(
-      (acc, p) => acc + (p.reviewVelocityMonthly ?? 0) * midMult * p.price,
-      0
-    )
+    products.reduce((acc, p) => {
+      const bought = p.salesSignals?.monthlyBoughtMin;
+      if (bought && bought > 0) return acc + bought * 1.45 * p.price;
+      return acc + (p.reviewVelocityMonthly ?? 0) * midMult * p.price;
+    }, 0)
   );
   const monthlyHighUsd = Math.round(
-    products.reduce(
-      (acc, p) => acc + (p.reviewVelocityMonthly ?? 0) * highMult * p.price,
-      0
-    )
+    products.reduce((acc, p) => {
+      const bought = p.salesSignals?.monthlyBoughtMin;
+      if (bought && bought > 0) return acc + bought * 2.2 * p.price;
+      return acc + (p.reviewVelocityMonthly ?? 0) * highMult * p.price;
+    }, 0)
   );
 
   const revenueConfidence: Confidence =
-    velocities.length >= Math.max(5, Math.floor(products.length * 0.6))
-      ? "medium"
-      : "low";
+    observedMonthlyBoughtCount >= Math.max(5, Math.floor(products.length * 0.4))
+      ? "high"
+      : observedMonthlyBoughtCount >= 2 ||
+          velocities.length >= Math.max(5, Math.floor(products.length * 0.6))
+        ? "medium"
+        : "low";
+
+  const salesVelocitySummary = computeSalesVelocitySummary(products, productType);
+  const verifiedPricingTiersWrap = computeVerifiedPricingTiers(products);
+  const verifiedPositioningWrap = computeVerifiedPositioningPoints(products);
 
   return {
     sampleCount: products.length,
@@ -519,17 +495,24 @@ export function computeMarketAnalytics(
       monthlyMidUsd,
       monthlyHighUsd,
       provenance: {
-        dataType: "estimated",
+        dataType:
+          observedMonthlyBoughtCount >= Math.max(5, Math.floor(products.length * 0.4))
+            ? "verified"
+            : "estimated",
         confidence: revenueConfidence,
         sourceUrls,
         quotes: [],
         formula:
-          productType === "physical"
-            ? "sum(reviewVelocityMonthly * [35x..85x review-to-order multiplier] * listingPrice)"
-            : "sum(reviewVelocityMonthly * [50x..150x review-to-subscriber multiplier] * monthlyPlanPrice)",
+          observedMonthlyBoughtCount > 0
+            ? "Observed monthlyBoughtMin * price ([1.0x..2.2x]) where available, else reviewVelocityMonthly * categoryMult * price."
+            : productType === "physical"
+              ? "sum(reviewVelocityMonthly * [35x..85x review-to-order multiplier] * listingPrice)"
+              : "sum(reviewVelocityMonthly * [50x..150x review-to-subscriber multiplier] * monthlyPlanPrice)",
         methodology:
-          "Derived deterministically from observed monthly review velocity across scraped listings multiplied by category review-propensity bounds. Represents sampled visible cohort only.",
-        sampleSize: velocities.length,
+          observedMonthlyBoughtCount > 0
+            ? `Anchored on ${observedMonthlyBoughtCount} listing(s) with directly scraped monthly-bought badges (${salesVelocitySummary.totalMonthlyBoughtFloor.toLocaleString()}+ verified units/mo floor) plus review-velocity fallback for remaining ${products.length - observedMonthlyBoughtCount} listings.`
+            : "Derived deterministically from observed monthly review velocity across scraped listings multiplied by category review-propensity bounds. Represents sampled visible cohort only.",
+        sampleSize: Math.max(observedMonthlyBoughtCount, velocities.length),
       },
     },
     statsProvenance: {
@@ -587,5 +570,10 @@ export function computeMarketAnalytics(
         sampleSize: products.length,
       },
     },
+    salesVelocitySummary,
+    verifiedPricingTiers: verifiedPricingTiersWrap.tiers,
+    verifiedPricingTiersProvenance: verifiedPricingTiersWrap.provenance,
+    verifiedPositioningPoints: verifiedPositioningWrap.points,
+    verifiedPositioningProvenance: verifiedPositioningWrap.provenance,
   };
 }

@@ -1,23 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./index";
-import { gtmAssets, painPoints, products, runs, socialSignals } from "./schema";
+import { gtmAssets, painPoints, productSnapshots, products, runs, socialSignals } from "./schema";
 import {
   inferCountryAndRegionFromUrlOrPlatform,
   normalizePriceWithVat,
 } from "@/lib/fx-vat";
 import {
+  AdIntelSchema,
   BuildBlueprintSchema,
   ChannelTypeSchema,
   CmsPlatformSchema,
   GtmStrategySchema,
+  HistoricalVelocitySummary,
   MarketAnalyticsSchema,
   MarketRunPayload,
   MarketRunPayloadSchema,
   PainPointItem,
   ProductItem,
   ProductPlatformSchema,
+  ProductSnapshotDelta,
   ProductTypeSchema,
   ProvenanceSchema,
   QuoteEvidenceSchema,
@@ -25,6 +28,8 @@ import {
   RegionCode,
   RegionCodeSchema,
   RunStageSchema,
+  SalesSignalsSchema,
+  SearchIntelSchema,
   ShippingSignalsSchema,
   SocialSignalItem,
   StageHistoryEntrySchema,
@@ -150,6 +155,97 @@ export function getRunStatusByIdOrSlug(idOrSlug: string) {
   };
 }
 
+function canonicalSnapshotUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    u.hash = "";
+    u.search = "";
+    return `${u.origin}${u.pathname.replace(/\/+$/, "")}`.toLowerCase();
+  } catch {
+    return rawUrl.trim().toLowerCase();
+  }
+}
+
+export function computeHistoricalVelocityForProducts(
+  productList: ProductItem[]
+): HistoricalVelocitySummary {
+  const { db } = getDb();
+  const urls = Array.from(new Set(productList.map((p) => canonicalSnapshotUrl(p.url))));
+  if (urls.length === 0) {
+    return { totalTrackedUrls: 0, multiSnapshotUrls: 0, deltas: [] };
+  }
+
+  const rows = db
+    .select()
+    .from(productSnapshots)
+    .where(inArray(productSnapshots.canonicalUrl, urls.slice(0, 200)))
+    .all();
+
+  const byUrl = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const list = byUrl.get(r.canonicalUrl) ?? [];
+    list.push(r);
+    byUrl.set(r.canonicalUrl, list);
+  }
+
+  const deltas: ProductSnapshotDelta[] = [];
+  let multiSnapshotUrls = 0;
+
+  for (const [canonicalUrl, group] of byUrl.entries()) {
+    const sorted = [...group].sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const isMulti = sorted.length >= 2;
+    if (isMulti) multiSnapshotUrls++;
+
+    const prev = isMulti ? sorted[sorted.length - 2] : null;
+    const msDiff = Math.max(0, new Date(last.capturedAt).getTime() - new Date(first.capturedAt).getTime());
+    const daysBetween = Math.round((msDiff / 86_400_000) * 10) / 10;
+    const priceDeltaPct =
+      prev && prev.priceUsd > 0
+        ? Math.round(((last.priceUsd - prev.priceUsd) / prev.priceUsd) * 1000) / 10
+        : null;
+    const measuredReviewVelocityMonthly =
+      prev && daysBetween >= 1
+        ? Math.round(((last.reviewCount - first.reviewCount) / (daysBetween / 30)) * 10) / 10
+        : null;
+
+    if (isMulti) {
+      deltas.push({
+        canonicalUrl,
+        title: last.title,
+        brand: last.brand,
+        regionCode: RegionCodeSchema.catch("US").parse(last.regionCode),
+        snapshotCount: sorted.length,
+        daysBetween,
+        currentPriceUsd: last.priceUsd,
+        prevPriceUsd: prev?.priceUsd ?? null,
+        priceDeltaPct,
+        currentReviewCount: last.reviewCount,
+        prevReviewCount: prev?.reviewCount ?? null,
+        measuredReviewVelocityMonthly,
+        currentMonthlyBoughtMin: last.monthlyBoughtMin ?? null,
+        prevMonthlyBoughtMin: prev?.monthlyBoughtMin ?? null,
+        firstCapturedAt: first.capturedAt,
+        lastCapturedAt: last.capturedAt,
+      });
+    }
+  }
+
+  deltas.sort((a, b) => {
+    const av = Math.abs(a.measuredReviewVelocityMonthly ?? 0);
+    const bv = Math.abs(b.measuredReviewVelocityMonthly ?? 0);
+    if (bv !== av) return bv - av;
+    return b.snapshotCount - a.snapshotCount;
+  });
+
+  return {
+    totalTrackedUrls: byUrl.size,
+    multiSnapshotUrls,
+    deltas: deltas.slice(0, 15),
+  };
+}
+
 export function getFullRunByIdOrSlug(idOrSlug: string): MarketRunPayload | null {
   const { db } = getDb();
   const row =
@@ -222,6 +318,15 @@ export function getFullRunByIdOrSlug(idOrSlug: string): MarketRunPayload | null 
       }
     }
 
+    let salesSignals: ProductItem["salesSignals"] = undefined;
+    if (p.salesSignalsJson) {
+      try {
+        salesSignals = SalesSignalsSchema.parse(JSON.parse(p.salesSignalsJson));
+      } catch {
+        salesSignals = undefined;
+      }
+    }
+
     return {
       id: p.id,
       title: p.title,
@@ -247,6 +352,7 @@ export function getFullRunByIdOrSlug(idOrSlug: string): MarketRunPayload | null 
       grossPriceEur: p.grossPriceEur ?? fallbackNorm.grossPriceEur,
       trackingPixels,
       shippingSignals,
+      salesSignals,
       metaAdLibraryUrl: p.metaAdLibraryUrl ?? undefined,
       rating: p.rating,
       reviewCount: p.reviewCount,
@@ -321,6 +427,13 @@ export function getFullRunByIdOrSlug(idOrSlug: string): MarketRunPayload | null 
     socialSignals: mappedSocial,
     gtm: GtmStrategySchema.parse(JSON.parse(row.gtmJson)),
     blueprint: BuildBlueprintSchema.parse(JSON.parse(row.blueprintJson)),
+    searchIntel: row.searchIntelJson
+      ? SearchIntelSchema.parse(JSON.parse(row.searchIntelJson))
+      : undefined,
+    adIntel: row.adIntelJson
+      ? AdIntelSchema.parse(JSON.parse(row.adIntelJson))
+      : undefined,
+    historicalVelocity: computeHistoricalVelocityForProducts(mappedProducts),
   };
 
   return MarketRunPayloadSchema.parse(payload);
@@ -358,6 +471,12 @@ export function upsertFullRun(input: MarketRunPayload): MarketRunPayload {
         analyticsJson: JSON.stringify(payload.analytics),
         gtmJson: JSON.stringify(payload.gtm),
         blueprintJson: JSON.stringify(payload.blueprint),
+        searchIntelJson: payload.searchIntel
+          ? JSON.stringify(payload.searchIntel)
+          : null,
+        adIntelJson: payload.adIntel
+          ? JSON.stringify(payload.adIntel)
+          : null,
         rawDir: payload.rawDir,
         createdAt: payload.createdAt,
         updatedAt: payload.updatedAt,
@@ -401,6 +520,9 @@ export function upsertFullRun(input: MarketRunPayload): MarketRunPayload {
               trackingPixelsJson: JSON.stringify(p.trackingPixels ?? []),
               shippingSignalsJson: p.shippingSignals
                 ? JSON.stringify(p.shippingSignals)
+                : null,
+              salesSignalsJson: p.salesSignals
+                ? JSON.stringify(p.salesSignals)
                 : null,
               metaAdLibraryUrl: p.metaAdLibraryUrl ?? null,
               rating: p.rating,
@@ -479,6 +601,31 @@ export function upsertFullRun(input: MarketRunPayload): MarketRunPayload {
 
     if (gtmRows.length > 0) {
       db.insert(gtmAssets).values(gtmRows).run();
+    }
+
+    if (payload.products.length > 0) {
+      db.insert(productSnapshots)
+        .values(
+          payload.products.map((p) => ({
+            id: `${payload.id}__snap__${p.id}`.slice(0, 180),
+            canonicalUrl: canonicalSnapshotUrl(p.url),
+            runId: payload.id,
+            regionCode: p.regionCode,
+            platform: p.platform,
+            title: p.title,
+            brand: p.brand,
+            priceUsd: p.price,
+            netPriceEur: p.netPriceEur ?? null,
+            rating: p.rating,
+            reviewCount: p.reviewCount,
+            monthlyBoughtMin: p.salesSignals?.monthlyBoughtMin ?? null,
+            soldCountCumulative: p.salesSignals?.soldCountCumulative ?? null,
+            bsrRank: p.salesSignals?.bsrRank ?? null,
+            inStock: p.shippingSignals?.inStock ?? null,
+            capturedAt: p.scrapedAt || payload.updatedAt,
+          }))
+        )
+        .run();
     }
   });
 

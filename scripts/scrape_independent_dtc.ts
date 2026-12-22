@@ -7,7 +7,7 @@ import {
   normalizePriceWithVat,
   type FxRatesFromEur,
 } from "../src/lib/fx-vat";
-import { REGION_CODES, type ProductItem, type ProductType, type RegionCode } from "../src/lib/schema";
+import { REGION_CODES, type ProductItem, type ProductType, type RegionCode, type SalesSignals } from "../src/lib/schema";
 import { loadFxRatesToUsd, parseLocalizedPrice } from "./lib/currency";
 import { fingerprintStorefront } from "./lib/fingerprint";
 import { dismissGdprConsent } from "./lib/gdpr-dismiss";
@@ -20,10 +20,12 @@ import {
   parseFlagArgs,
   parseLocalizedQueriesFlags,
   parseRegionsList,
+  safeFetchText,
   sanitizeUntrustedText,
   slugifyQuery,
   writeJsonPretty,
 } from "./lib/run-utils";
+import { emptySalesSignals } from "./lib/sales-signals";
 import {
   discoverIndependentStorefronts,
   isRelevantToQuery,
@@ -674,10 +676,45 @@ export async function scrapeIndependentDtcFromCandidates(params: {
     return created;
   };
 
+  const shopifyBestsellerCache = new Map<string, Map<string, number>>();
+  const getShopifyBestsellerRanks = async (origin: string): Promise<Map<string, number>> => {
+    const cached = shopifyBestsellerCache.get(origin);
+    if (cached) return cached;
+    const ranks = new Map<string, number>();
+    try {
+      const res = await safeFetchText(
+        `${origin}/collections/all?sort_by=best-selling`,
+        6000
+      );
+      if (res.ok && res.text) {
+        const re = /href=["'](?:https?:\/\/[^"'\/]+)?\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:collections\/[^"'\/]+\/)?products\/([a-z0-9][a-z0-9_-]{2,80})/gi;
+        let match: RegExpExecArray | null;
+        let rank = 1;
+        while ((match = re.exec(res.text)) !== null && rank <= 30) {
+          const handle = match[1].toLowerCase();
+          if (!ranks.has(handle)) {
+            ranks.set(handle, rank++);
+          }
+        }
+      }
+    } catch {
+      // Best-effort only
+    }
+    shopifyBestsellerCache.set(origin, ranks);
+    return ranks;
+  };
+
   try {
     for (let i = 0; i < params.candidates.length; i++) {
       const candidate = params.candidates[i];
       const page = await getPageForRegion(candidate.regionCode);
+      const capturedNetworkUrls: string[] = [];
+      const onRequest = (req: { url(): string }) => {
+        if (capturedNetworkUrls.length < 300) {
+          capturedNetworkUrls.push(req.url());
+        }
+      };
+      page.on("request", onRequest);
       attempted++;
       const regStats = byRegion[candidate.regionCode] ?? { attempted: 0, extracted: 0 };
       regStats.attempted++;
@@ -700,7 +737,7 @@ export async function scrapeIndependentDtcFromCandidates(params: {
           continue;
         }
         await dismissGdprConsent(page);
-        await page.waitForTimeout(550);
+        await page.waitForTimeout(900);
 
         const pageTitle = await page.title().catch(() => "");
         if (isErrorPageTitle(pageTitle)) {
@@ -880,7 +917,37 @@ export async function scrapeIndependentDtcFromCandidates(params: {
             url: itemUrl,
             countryCode,
             jsonLdAvailability: extracted.availability,
+            networkUrls: capturedNetworkUrls,
           });
+
+          let bestsellerRank: number | null = null;
+          if (fingerprint.cmsPlatform === "Shopify") {
+            try {
+              const parsedItemUrl = new URL(itemUrl);
+              const handleMatch = parsedItemUrl.pathname.match(/\/products\/([a-z0-9][a-z0-9_-]{2,80})/i);
+              if (handleMatch) {
+                const rankMap = await getShopifyBestsellerRanks(parsedItemUrl.origin);
+                bestsellerRank = rankMap.get(handleMatch[1].toLowerCase()) ?? null;
+              }
+            } catch {
+              bestsellerRank = null;
+            }
+          }
+
+          const salesSignals: SalesSignals | undefined =
+            bestsellerRank !== null || extracted.reviewCount > 0
+              ? {
+                  ...emptySalesSignals(),
+                  bestsellerRank,
+                  badges: bestsellerRank !== null && bestsellerRank <= 5 ? [`Store #${bestsellerRank} Bestseller`] : [],
+                  velocitySource:
+                    extracted.reviewCount > 0
+                      ? "review_count_36mo_fallback"
+                      : bestsellerRank !== null
+                        ? "shopify_bestseller"
+                        : "none",
+                }
+              : undefined;
 
           const cleanBrand =
             extracted.brand ||
@@ -892,6 +959,10 @@ export async function scrapeIndependentDtcFromCandidates(params: {
           ];
           if (fingerprint.shippingSignals.codAvailable) specs.push("COD / Ramburs");
           if (fingerprint.shippingSignals.parcelLockerAvailable) specs.push("Parcel Locker");
+          if (bestsellerRank !== null) specs.push(`Store Bestseller #${bestsellerRank}`);
+          if (fingerprint.trackingPixels.length > 0) {
+            specs.push(`Pixels: ${fingerprint.trackingPixels.slice(0, 2).join(", ")}`);
+          }
 
           items.push({
             id: `prod_dtc_${regionCode.toLowerCase()}_${slugifyQuery(hostBrand).slice(0, 14)}_${i}_${prodIdx}`,
@@ -918,6 +989,7 @@ export async function scrapeIndependentDtcFromCandidates(params: {
             grossPriceEur: norm.grossPriceEur,
             trackingPixels: fingerprint.trackingPixels,
             shippingSignals: fingerprint.shippingSignals,
+            salesSignals,
             metaAdLibraryUrl: fingerprint.metaAdLibraryUrl,
             rating: extracted.rating,
             reviewCount: extracted.reviewCount,
@@ -966,6 +1038,8 @@ export async function scrapeIndependentDtcFromCandidates(params: {
           extractedCount: 0,
           note: err instanceof Error ? err.message.slice(0, 120) : "unknown_error",
         });
+      } finally {
+        page.off("request", onRequest);
       }
     }
   } finally {

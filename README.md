@@ -50,7 +50,10 @@ Most market research and product-scraping tools are either locked behind expensi
 | **Italy (IT)** | `amazon.it`, `idealo.it`, `etsy.com/it`, `ebay.it` | `EUR` normalized via ECB FX; strips 22% IT IVA |
 | **Spain (ES)** | `amazon.es`, `idealo.es`, `etsy.com/es`, `ebay.es` | `EUR` normalized via ECB FX; strips 21% ES IVA |
 | **United States (US)** | `amazon.com`, `etsy.com`, `walmart.com`, `ebay.com` | Native `USD` (0% VAT baseline) |
-| **Independent DTC** | SERP page-1 localized storefronts (`dtc_raw.json`) | 4-tier Schema.org / Shopify / CTA / DOM extractor, CMS & ad pixel fingerprinting, local shipping signals |
+| **Independent DTC** | SERP pages 1–4 localized storefronts (`dtc_raw.json`) | 4-tier Schema.org / Shopify / CTA / DOM extractor, CMS, runtime network ad-pixel detection, Shopify bestseller rank, local shipping signals |
+| **Sales Signals** | Amazon, eBay, Etsy, eMAG, Trendyol & Shopify | Localized `"X+ bought in past month"`, BSR, eBay `sold`/`watching`, Etsy `in cart`/shop sales, scarcity badges, `product_snapshots` longitudinal velocity |
+| **Search Trends & SEO** | Google Trends, Google/YouTube/Bing/Amazon Suggest, web SERP | 12-month relative 0–100 curves (multi-region comparison + rising/breakout terms), cross-engine autocomplete consensus, AI/question prompts, SERP citation share-of-voice |
+| **Paid Ads & Hooks** | Meta Ad Library, Google Ads Transparency, YouTube | Active Meta ads ranked by `daysActive` longevity, 1-click competitor transparency links, high-engagement YouTube hook benchmarks |
 | **Social & VoC** | YouTube, Reddit (incl. country-specific subreddits), TikTok | Video transcripts/metadata, community threads, verbatim buyer pain points & ad hooks |
 
 ---
@@ -60,20 +63,27 @@ Most market research and product-scraping tools are either locked behind expensi
 ```mermaid
 flowchart LR
   A["/marketquarry query"] --> B["init_run.ts\nSQLite + Run Dir"]
-  B --> C["scrape_commerce.ts\nRO / DE / FR / IT / ES / US + DTC"]
+  B --> C["scrape_commerce.ts\nRO / DE / FR / IT / ES / US + DTC + Sales Badges"]
   B --> D["scrape_social.ts\nYouTube / Reddit / TikTok"]
-  C --> E["compute_stats.ts\nECB FX + VAT + HHI + IQR"]
+  B --> S["scrape_search_trends.ts\nTrends + Autocomplete + SERP"]
+  C --> AD["scrape_ads.ts\nMeta Ads + Transparency + Hooks"]
+  D --> AD
+  C --> E["compute_stats.ts\nECB FX + VAT + Quartiles + Velocity"]
   D --> F["Editor AI Synthesis\nsynthesis.json"]
+  S --> F
+  AD --> F
   E --> F
-  E --> G["validate_and_commit.ts\nZod Schema -> SQLite"]
+  E --> G["validate_and_commit.ts\nZod -> SQLite + product_snapshots"]
+  S --> G
+  AD --> G
   F --> G
-  G --> H["Next.js Dashboard\nlocalhost:3000/runs/slug"]
+  G --> H["Next.js Dashboard\n6 Tabs · localhost:3000/runs/slug"]
 ```
 
 ### Stack
 - **Frontend & Server:** Next.js 15 (App Router), TypeScript, Tailwind CSS v4, shadcn/ui, Recharts, TanStack Table v9.
-- **Database & Contracts:** Local SQLite (`better-sqlite3` + Drizzle ORM) at `data/market.db`, strictly validated against shared Zod schemas in [`src/lib/schema.ts`](src/lib/schema.ts).
-- **Scraping & Analytics:** Playwright (`scripts/scrape_commerce.ts`), social VoC collector (`scripts/scrape_social.ts`), deterministic FX/VAT engine (`scripts/compute_stats.ts`), and atomic validator (`scripts/validate_and_commit.ts`).
+- **Database & Contracts:** Local SQLite (`better-sqlite3` + Drizzle ORM) at `data/market.db` (including `product_snapshots` for cross-run historical tracking), strictly validated against shared Zod schemas in [`src/lib/schema.ts`](src/lib/schema.ts).
+- **Scraping & Analytics:** Playwright (`scripts/scrape_commerce.ts`), localized sales signals (`scripts/lib/sales-signals.ts`), runtime pixel fingerprinting (`scripts/lib/fingerprint.ts`), social VoC collector (`scripts/scrape_social.ts`), search trends & autocomplete collector (`scripts/scrape_search_trends.ts`), Meta Ad Library & hook auditor (`scripts/scrape_ads.ts`), deterministic FX/VAT engine (`scripts/compute_stats.ts`), and atomic validator (`scripts/validate_and_commit.ts`).
 
 ---
 
@@ -119,11 +129,26 @@ With optional flags:
 ### Pipeline Stages
 
 1. **Initialize:** Creates a tracked run in `data/market.db` and `data/runs/<run-id>/raw/` via `scripts/init_run.ts`.
-2. **Commerce & DTC Scrape:** Runs Playwright across regional marketplaces and SERP page-1 independent DTC storefronts (`scripts/scrape_commerce.ts`).
+2. **Commerce, Sales Signals & DTC Scrape:** Runs Playwright across regional marketplaces (capturing localized bought/sold/cart/BSR/scarcity badges) and SERP pages 1–4 independent DTC storefronts with runtime pixel detection and Shopify bestseller rank (`scripts/scrape_commerce.ts`).
 3. **Social & VoC Scrape:** Collects YouTube, Reddit, and TikTok discussions and verbatim buyer quotes (`scripts/scrape_social.ts`).
-4. **Deterministic Stats:** Computes exact quartiles, HHI concentration, saturation, EAN SKU spreads, and cross-region arbitrage via `scripts/compute_stats.ts`.
-5. **Grounded Synthesis:** Your editor agent synthesizes buyer pain points, ad hooks, SEO clusters, and a *Build vs. Beat* blueprint from the raw evidence into `synthesis.json`.
-6. **Validate & Commit:** `scripts/validate_and_commit.ts` enforces `MarketRunPayloadSchema`, commits atomically to SQLite, and returns `http://localhost:3000/runs/<slug>`.
+4. **Search Trends, Autocomplete & SERP Citations:** Fetches multi-region Google Trends 12-month curves (0–100 + rising/breakout terms), Google/YouTube/Bing/Amazon autocomplete consensus + AI-style question prompts, and SERP domain share-of-voice (`scripts/scrape_search_trends.ts`).
+5. **Competitor Paid Ads & Hooks:** Audits top brands/DTC domains on public Meta Ad Library (active creatives + `daysActive` longevity), builds Google Ads Transparency links, and extracts verified YouTube hook benchmarks (`scripts/scrape_ads.ts`).
+6. **Deterministic Stats:** Computes exact quartiles, HHI concentration, saturation, EAN SKU spreads, cross-region arbitrage, `verifiedPricingTiers`, `verifiedPositioningPoints`, and sales-badge-anchored revenue bounds via `scripts/compute_stats.ts`.
+7. **Grounded Synthesis:** Your editor agent synthesizes buyer pain points, ad hooks, SEO clusters, and a *Build vs. Beat* blueprint from the raw evidence into `synthesis.json`.
+8. **Validate, Snapshot & Commit:** `scripts/validate_and_commit.ts` enforces `MarketRunPayloadSchema`, commits atomically to SQLite (including `product_snapshots` for longitudinal Δ price and review/sales velocity across re-runs), and returns `http://localhost:3000/runs/<slug>`.
+
+### Enriching an Existing Run
+
+You can also run the live search-trend and ad collectors directly against any completed run without re-scraping marketplaces:
+
+```bash
+npx tsx scripts/scrape_search_trends.ts \
+  --runId "<runId>" --query "wooden bike rack" \
+  --query-ro "suport bicicleta lemn" --query-de "fahrradhalterung holz" \
+  --commit true
+
+npx tsx scripts/scrape_ads.ts --runId "<runId>" --maxBrands 6 --commit true
+```
 
 ---
 
@@ -145,12 +170,15 @@ With optional flags:
 
 ## Dashboard Views
 
-1. **Overview:** Verified KPI strip, Price Distribution histogram, Price vs. Rating opportunity scatter plot, Saturation & HHI concentration breakdown, and regional currency/VAT splits.
-2. **Products & Competitors:** Searchable, multi-filter TanStack Table with native currency display, provenance drawers, and RFC-4180 CSV export.
-3. **Voice of Customer & Social:** Ranked buyer pain points, unmet feature requests, and filterable YouTube/Reddit/TikTok evidence cards.
-4. **Marketing & Sales:** Ad hook swipe file, 2×2 competitive positioning matrix, pricing tier analysis, and SEO keyword clusters.
-5. **Build Blueprint & Margin Sandbox:** Actionable *Build vs. Beat* product spec plus an interactive Unit Economics calculator benchmarked against the scraped market median.
-6. **Provenance Sheet & Live Polling:** Transparent audit trail distinguishing **Verified** scraped facts from **Estimated** models with formulas, confidence levels, and source URLs.
+1. **Overview (`1`):** Verified KPI strip, Price Distribution histogram, Price vs. Rating opportunity scatter plot, Saturation & HHI concentration breakdown, and regional currency/VAT splits.
+2. **Products & Competitors (`2`):** Searchable, multi-filter TanStack Table with native currency display, CMS/pixel signals, provenance drawers, and RFC-4180 CSV export.
+3. **Voice of Customer & Social (`3`):** Ranked buyer pain points, unmet feature requests, and filterable YouTube/Reddit/TikTok evidence cards.
+4. **Sales & Demand (`4`, `?tab=sales`):** 5-card Signal Coverage KPI grid (`Verified Modules X/7`, direct sales signals, monthly bought floor, rated coverage, DTC ad pixels), Product Sales & Demand leaderboard, quartile-verified Pricing Tier Analysis (with Strategic toggle), and **Historical Snapshot Velocity** (`product_snapshots` longitudinal Δ price & measured rev/mo across re-runs).
+5. **Marketing & Growth (`5`, `?tab=marketing`):** Two focused sub-tabs:
+   - **Search & Trends:** Multi-region Google Trends 12-month line chart with clickable color map, SERP & AI citation share-of-voice (with cohort fallback), live autocomplete & conversational AI prompts (top 15 + expand), and synthesized SEO keyword clusters.
+   - **Ads & Positioning:** Live Meta Ad Library creatives ranked by `daysActive` longevity, verified YouTube hook benchmarks, 1-click Meta & Google Ads Transparency audit matrix, synthesized ad hook swipe file, and Competitive Positioning Matrix (Data-Backed vs. Strategic toggle).
+6. **Build Blueprint & Margin Sandbox (`6`, `?tab=blueprint`):** Actionable *Build vs. Beat* product spec plus an interactive Unit Economics calculator benchmarked against the scraped market median.
+7. **Provenance Sheet & Live Polling:** Transparent audit trail distinguishing **Verified** scraped facts from **Estimated** models with formulas, confidence levels, and source URLs.
 
 ---
 
@@ -164,8 +192,9 @@ With optional flags:
 
 ## Data Integrity & Anti-Bot Compliance
 
-- **No Hallucinated Numbers:** Statistics are never computed in AI prose; all medians, IQRs, HHI scores, and FX/VAT conversions come from `scripts/compute_stats.ts`.
-- **No Anti-Bot / CAPTCHA Bypass:** MarketQuarry never solves, clicks through, or bypasses CAPTCHAs or bot challenges. Blocked sources are logged transparently in `diagnostics` and gracefully skipped in favor of accessible sources.
+- **No Hallucinated Numbers:** Statistics are never computed in AI prose; all medians, IQRs, HHI scores, quartile tiers, positioning baselines, and FX/VAT conversions come from `scripts/compute_stats.ts` and `src/lib/marketing-metrics.ts`.
+- **Verified vs. Estimated Transparency:** Relative Google Trends (0–100), cross-engine autocomplete consensus, sales badges, and Meta Ad Library creatives are tagged `verified`. Absolute monthly Google search volumes are not publicly exposed without a paid keyword API and remain `estimated`, alongside modeled revenue and margin ranges.
+- **No Anti-Bot / CAPTCHA Bypass:** MarketQuarry never solves, clicks through, or bypasses CAPTCHAs or login/bot challenges. Blocked sources are logged transparently in `diagnostics` and gracefully skipped in favor of accessible sources.
 
 ---
 
@@ -179,6 +208,8 @@ With optional flags:
 | `npm run lint` | Run ESLint |
 | `npm run db:seed` | Seed demo run into `data/market.db` |
 | `npm run setup:agents` | Create `.claude/skills` and `CLAUDE.md` symlinks |
+| `npx tsx scripts/scrape_search_trends.ts --runId "<id>" --commit true` | Collect Google Trends, autocomplete & SERP citations |
+| `npx tsx scripts/scrape_ads.ts --runId "<id>" --commit true` | Audit Meta Ad Library, transparency links, YouTube hooks & baseline snapshots |
 
 ---
 

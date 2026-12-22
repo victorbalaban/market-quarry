@@ -49,6 +49,34 @@ export const ShippingSignalsSchema = z.object({
 });
 export type ShippingSignals = z.infer<typeof ShippingSignalsSchema>;
 
+export const VelocitySourceSchema = z.enum([
+  "observed_monthly_bought",
+  "observed_review_dates",
+  "ebay_sold",
+  "etsy_cart_sales",
+  "shopify_bestseller",
+  "review_count_36mo_fallback",
+  "none",
+]);
+export type VelocitySource = z.infer<typeof VelocitySourceSchema>;
+
+export const SalesSignalsSchema = z.object({
+  monthlyBoughtMin: z.number().int().nonnegative().nullable().default(null),
+  monthlyBoughtLabel: z.string().nullable().default(null),
+  bsrRank: z.number().int().positive().nullable().default(null),
+  bsrCategory: z.string().nullable().default(null),
+  soldCountCumulative: z.number().int().nonnegative().nullable().default(null),
+  watcherCount: z.number().int().nonnegative().nullable().default(null),
+  inCartCount: z.number().int().nonnegative().nullable().default(null),
+  shopTotalSales: z.number().int().nonnegative().nullable().default(null),
+  bestsellerRank: z.number().int().positive().nullable().default(null),
+  stockScarcityLabel: z.string().nullable().default(null),
+  badges: z.array(z.string()).default([]),
+  recentReviewVelocityMonthly: z.number().nonnegative().nullable().default(null),
+  velocitySource: VelocitySourceSchema.default("none"),
+});
+export type SalesSignals = z.infer<typeof SalesSignalsSchema>;
+
 export const RunStageSchema = z.enum([
   "initialized",
   "scraping_commerce",
@@ -149,6 +177,7 @@ export const ProductItemSchema = z.object({
   grossPriceEur: z.number().nonnegative().optional(),
   trackingPixels: z.array(z.string()).default([]),
   shippingSignals: ShippingSignalsSchema.optional(),
+  salesSignals: SalesSignalsSchema.optional(),
   metaAdLibraryUrl: HttpUrlSchema.nullable().optional(),
   rating: z.number().min(0).max(5).nullable(),
   reviewCount: z.number().int().nonnegative(),
@@ -237,6 +266,72 @@ export const CrossRegionArbitrageSchema = z.object({
 });
 export type CrossRegionArbitrage = z.infer<typeof CrossRegionArbitrageSchema>;
 
+export const SalesVelocityLeaderSchema = z.object({
+  productId: z.string(),
+  title: z.string(),
+  brand: z.string(),
+  platform: z.string(),
+  regionCode: RegionCodeSchema,
+  channelType: ChannelTypeSchema,
+  url: HttpUrlSchema,
+  price: z.number().nonnegative(),
+  rating: z.number().min(0).max(5).nullable(),
+  reviewCount: z.number().int().nonnegative(),
+  monthlyBoughtMin: z.number().int().nonnegative().nullable(),
+  monthlyBoughtLabel: z.string().nullable(),
+  soldCountCumulative: z.number().int().nonnegative().nullable(),
+  watcherCount: z.number().int().nonnegative().nullable(),
+  inCartCount: z.number().int().nonnegative().nullable(),
+  bestsellerRank: z.number().int().positive().nullable(),
+  badges: z.array(z.string()),
+  velocitySource: VelocitySourceSchema,
+  estimatedMonthlyRevFloorUsd: z.number().nonnegative(),
+  isObservedSales: z.boolean(),
+});
+export type SalesVelocityLeader = z.infer<typeof SalesVelocityLeaderSchema>;
+
+export const SalesVelocitySummarySchema = z.object({
+  observedSalesCount: z.number().int().nonnegative(),
+  observedBadgeOrRankCount: z.number().int().nonnegative(),
+  totalMonthlyBoughtFloor: z.number().int().nonnegative(),
+  totalCumulativeSold: z.number().int().nonnegative(),
+  dtcCount: z.number().int().nonnegative(),
+  pixelDetectedDtcCount: z.number().int().nonnegative(),
+  pixelCounts: z.record(z.string(), z.number().int().nonnegative()),
+  topSellers: z.array(SalesVelocityLeaderSchema),
+  provenance: ProvenanceSchema,
+});
+export type SalesVelocitySummary = z.infer<typeof SalesVelocitySummarySchema>;
+
+export const PositioningPointSchema = z.object({
+  name: z.string().min(1),
+  xScore: z.number().min(0).max(100),
+  yScore: z.number().min(0).max(100),
+  isRecommendedWhiteSpace: z.boolean().default(false),
+  note: z.string().min(1),
+  productId: z.string().optional(),
+  price: z.number().nonnegative().optional(),
+  rating: z.number().min(0).max(5).nullable().optional(),
+  reviewCount: z.number().int().nonnegative().optional(),
+});
+export type PositioningPoint = z.infer<typeof PositioningPointSchema>;
+
+export const PricingTierAnalysisSchema = z.object({
+  tierName: z.string().min(1),
+  priceRangeLabel: z.string().min(1),
+  minPrice: z.number().nonnegative(),
+  maxPrice: z.number().nonnegative(),
+  sharePercent: z.number().min(0).max(100),
+  typicalFeatures: z.array(z.string()),
+  gapOpportunity: z.string().min(1),
+  listingCount: z.number().int().nonnegative().optional(),
+  medianRating: z.number().min(0).max(5).nullable().optional(),
+  avgReviewVelocityMonthly: z.number().nonnegative().optional(),
+  monthlyBoughtFloor: z.number().int().nonnegative().optional(),
+  provenance: ProvenanceSchema.optional(),
+});
+export type PricingTierAnalysis = z.infer<typeof PricingTierAnalysisSchema>;
+
 export const RevenueBandSchema = z.object({
   monthlyLowUsd: z.number().nonnegative(),
   monthlyMidUsd: z.number().nonnegative(),
@@ -288,6 +383,11 @@ export const MarketAnalyticsSchema = z.object({
     .optional(),
   eanSkuSpreads: z.array(EanSkuSpreadSchema).optional(),
   crossRegionArbitrage: CrossRegionArbitrageSchema.optional(),
+  salesVelocitySummary: SalesVelocitySummarySchema.optional(),
+  verifiedPricingTiers: z.array(PricingTierAnalysisSchema).optional(),
+  verifiedPricingTiersProvenance: ProvenanceSchema.optional(),
+  verifiedPositioningPoints: z.array(PositioningPointSchema).optional(),
+  verifiedPositioningProvenance: ProvenanceSchema.optional(),
 });
 export type MarketAnalytics = z.infer<typeof MarketAnalyticsSchema>;
 
@@ -361,26 +461,6 @@ export const SeoClusterSchema = z.object({
 });
 export type SeoCluster = z.infer<typeof SeoClusterSchema>;
 
-export const PositioningPointSchema = z.object({
-  name: z.string().min(1),
-  xScore: z.number().min(0).max(100),
-  yScore: z.number().min(0).max(100),
-  isRecommendedWhiteSpace: z.boolean().default(false),
-  note: z.string().min(1),
-});
-export type PositioningPoint = z.infer<typeof PositioningPointSchema>;
-
-export const PricingTierAnalysisSchema = z.object({
-  tierName: z.string().min(1),
-  priceRangeLabel: z.string().min(1),
-  minPrice: z.number().nonnegative(),
-  maxPrice: z.number().nonnegative(),
-  sharePercent: z.number().min(0).max(100),
-  typicalFeatures: z.array(z.string()),
-  gapOpportunity: z.string().min(1),
-});
-export type PricingTierAnalysis = z.infer<typeof PricingTierAnalysisSchema>;
-
 export const GtmStrategySchema = z.object({
   adHooks: z.array(AdHookSchema),
   seoClusters: z.array(SeoClusterSchema),
@@ -388,8 +468,10 @@ export const GtmStrategySchema = z.object({
     xAxisLabel: z.string().min(1),
     yAxisLabel: z.string().min(1),
     points: z.array(PositioningPointSchema),
+    provenance: ProvenanceSchema.optional(),
   }),
   pricingTiers: z.array(PricingTierAnalysisSchema),
+  pricingTiersProvenance: ProvenanceSchema.optional(),
 });
 export type GtmStrategy = z.infer<typeof GtmStrategySchema>;
 
@@ -432,6 +514,176 @@ export const StageHistoryEntrySchema = z.object({
 });
 export type StageHistoryEntry = z.infer<typeof StageHistoryEntrySchema>;
 
+export const SearchTrendPointSchema = z.object({
+  date: z.string().min(1),
+  value: z.number().min(0).max(100),
+});
+export type SearchTrendPoint = z.infer<typeof SearchTrendPointSchema>;
+
+export const RelatedSearchTermSchema = z.object({
+  query: z.string().min(1),
+  value: z.string().min(1),
+  isBreakout: z.boolean().default(false),
+});
+export type RelatedSearchTerm = z.infer<typeof RelatedSearchTermSchema>;
+
+export const SearchTrendSeriesSchema = z.object({
+  regionCode: RegionCodeSchema,
+  keyword: z.string().min(1),
+  timeframe: z.string().default("today 12-m"),
+  points: z.array(SearchTrendPointSchema).default([]),
+  latestInterest: z.number().min(0).max(100).default(0),
+  avgInterest: z.number().min(0).max(100).default(0),
+  peakMonth: z.string().nullable().default(null),
+  peakValue: z.number().min(0).max(100).default(0),
+  trendChangePercent: z.number().nullable().default(null),
+  trendDirection: z.enum(["rising", "stable", "declining", "unknown"]).default("unknown"),
+  relatedTop: z.array(RelatedSearchTermSchema).default([]),
+  relatedRising: z.array(RelatedSearchTermSchema).default([]),
+  sourceUrl: HttpUrlSchema,
+  status: z.enum(["ok", "blocked", "empty", "error"]),
+  note: z.string().optional(),
+});
+export type SearchTrendSeries = z.infer<typeof SearchTrendSeriesSchema>;
+
+export const AutocompleteKeywordSchema = z.object({
+  keyword: z.string().min(1),
+  regionCode: RegionCodeSchema,
+  intent: z.enum(["commercial", "transactional", "informational", "comparison"]),
+  sources: z.array(z.string()).min(1),
+  sourceCount: z.number().int().positive(),
+  isQuestionPrompt: z.boolean().default(false),
+});
+export type AutocompleteKeyword = z.infer<typeof AutocompleteKeywordSchema>;
+
+export const CitedDomainStatSchema = z.object({
+  domain: z.string().min(1),
+  count: z.number().int().positive(),
+  channel: z.enum(["marketplace", "dtc", "community", "editorial"]),
+});
+export type CitedDomainStat = z.infer<typeof CitedDomainStatSchema>;
+
+export const SerpAiSnapshotSchema = z.object({
+  keyword: z.string().min(1),
+  regionCode: RegionCodeSchema,
+  engine: z.string().min(1),
+  totalResultsSampled: z.number().int().nonnegative(),
+  marketplaceSharePercent: z.number().min(0).max(100),
+  dtcSharePercent: z.number().min(0).max(100),
+  communitySharePercent: z.number().min(0).max(100),
+  editorialSharePercent: z.number().min(0).max(100),
+  hasAnswerBoxOrAiOverview: z.boolean().default(false),
+  citedDomains: z.array(CitedDomainStatSchema).default([]),
+  peopleAlsoAsk: z.array(z.string()).default([]),
+  topUrls: z.array(HttpUrlSchema).default([]),
+  status: z.enum(["ok", "blocked", "empty", "error"]),
+  note: z.string().optional(),
+});
+export type SerpAiSnapshot = z.infer<typeof SerpAiSnapshotSchema>;
+
+export const SearchIntelDiagnosticSchema = z.object({
+  source: z.string().min(1),
+  regionCode: RegionCodeSchema.optional(),
+  status: z.string().min(1),
+  count: z.number().int().nonnegative(),
+  note: z.string().optional(),
+});
+export type SearchIntelDiagnostic = z.infer<typeof SearchIntelDiagnosticSchema>;
+
+export const SearchIntelSchema = z.object({
+  collectedAt: z.string(),
+  queriesUsed: z.record(z.string(), z.string()).default({}),
+  trends: z.array(SearchTrendSeriesSchema).default([]),
+  autocompleteKeywords: z.array(AutocompleteKeywordSchema).default([]),
+  serpAiSnapshots: z.array(SerpAiSnapshotSchema).default([]),
+  diagnostics: z.array(SearchIntelDiagnosticSchema).default([]),
+  provenance: ProvenanceSchema,
+});
+export type SearchIntel = z.infer<typeof SearchIntelSchema>;
+
+export const CompetitorAdSchema = z.object({
+  id: z.string().min(1),
+  brand: z.string().min(1),
+  platform: z.enum([
+    "meta_ad_library",
+    "google_ads_transparency",
+    "tiktok_creative_center",
+    "youtube_ad_hook",
+  ]),
+  regionCode: RegionCodeSchema,
+  adLibraryUrl: HttpUrlSchema,
+  copyText: z.string().min(1),
+  ctaLabel: z.string().nullable().default(null),
+  format: z.enum(["video", "image", "carousel", "text", "unknown"]).default("unknown"),
+  startedAt: z.string().nullable().default(null),
+  daysActive: z.number().int().nonnegative().nullable().default(null),
+  isActive: z.boolean().default(true),
+  engagementCount: z.number().int().nonnegative().nullable().default(null),
+  destinationUrl: HttpUrlSchema.nullable().default(null),
+  provenance: ProvenanceSchema,
+});
+export type CompetitorAd = z.infer<typeof CompetitorAdSchema>;
+
+export const BrandAdAuditSchema = z.object({
+  brand: z.string().min(1),
+  domain: z.string().min(1),
+  regionCode: RegionCodeSchema,
+  channelType: ChannelTypeSchema,
+  metaAdLibraryUrl: HttpUrlSchema,
+  googleAdsTransparencyUrl: HttpUrlSchema,
+  activeAdsFound: z.number().int().nonnegative().default(0),
+  longestAdDays: z.number().int().nonnegative().nullable().default(null),
+  status: z.enum(["ok", "blocked", "empty", "error"]),
+  note: z.string().optional(),
+});
+export type BrandAdAudit = z.infer<typeof BrandAdAuditSchema>;
+
+export const AdIntelDiagnosticSchema = z.object({
+  source: z.string().min(1),
+  brand: z.string().optional(),
+  regionCode: RegionCodeSchema.optional(),
+  status: z.string().min(1),
+  count: z.number().int().nonnegative(),
+  note: z.string().optional(),
+});
+export type AdIntelDiagnostic = z.infer<typeof AdIntelDiagnosticSchema>;
+
+export const AdIntelSchema = z.object({
+  collectedAt: z.string(),
+  ads: z.array(CompetitorAdSchema).default([]),
+  brandsChecked: z.array(BrandAdAuditSchema).default([]),
+  diagnostics: z.array(AdIntelDiagnosticSchema).default([]),
+  provenance: ProvenanceSchema,
+});
+export type AdIntel = z.infer<typeof AdIntelSchema>;
+
+export const ProductSnapshotDeltaSchema = z.object({
+  canonicalUrl: z.string().min(1),
+  title: z.string().min(1),
+  brand: z.string().min(1),
+  regionCode: RegionCodeSchema,
+  snapshotCount: z.number().int().min(1),
+  daysBetween: z.number().nonnegative(),
+  currentPriceUsd: z.number().nonnegative(),
+  prevPriceUsd: z.number().nonnegative().nullable(),
+  priceDeltaPct: z.number().nullable(),
+  currentReviewCount: z.number().int().nonnegative(),
+  prevReviewCount: z.number().int().nonnegative().nullable(),
+  measuredReviewVelocityMonthly: z.number().nullable(),
+  currentMonthlyBoughtMin: z.number().int().nonnegative().nullable(),
+  prevMonthlyBoughtMin: z.number().int().nonnegative().nullable(),
+  firstCapturedAt: z.string(),
+  lastCapturedAt: z.string(),
+});
+export type ProductSnapshotDelta = z.infer<typeof ProductSnapshotDeltaSchema>;
+
+export const HistoricalVelocitySummarySchema = z.object({
+  totalTrackedUrls: z.number().int().nonnegative(),
+  multiSnapshotUrls: z.number().int().nonnegative(),
+  deltas: z.array(ProductSnapshotDeltaSchema).default([]),
+});
+export type HistoricalVelocitySummary = z.infer<typeof HistoricalVelocitySummarySchema>;
+
 export const MarketRunPayloadSchema = z.object({
   id: z.string().min(1),
   slug: z.string().min(1),
@@ -453,5 +705,8 @@ export const MarketRunPayloadSchema = z.object({
   socialSignals: z.array(SocialSignalItemSchema),
   gtm: GtmStrategySchema,
   blueprint: BuildBlueprintSchema,
+  searchIntel: SearchIntelSchema.optional(),
+  adIntel: AdIntelSchema.optional(),
+  historicalVelocity: HistoricalVelocitySummarySchema.optional(),
 });
 export type MarketRunPayload = z.infer<typeof MarketRunPayloadSchema>;

@@ -50,6 +50,8 @@ export function initializeSqliteSchema(sqlite: Database.Database) {
       analytics_json TEXT,
       gtm_json TEXT,
       blueprint_json TEXT,
+      search_intel_json TEXT,
+      ad_intel_json TEXT,
       raw_dir TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -80,6 +82,7 @@ export function initializeSqliteSchema(sqlite: Database.Database) {
       gross_price_eur REAL,
       tracking_pixels_json TEXT NOT NULL DEFAULT '[]',
       shipping_signals_json TEXT,
+      sales_signals_json TEXT,
       meta_ad_library_url TEXT,
       rating REAL,
       review_count INTEGER NOT NULL DEFAULT 0,
@@ -138,11 +141,35 @@ export function initializeSqliteSchema(sqlite: Database.Database) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_gtm_assets_run_id ON gtm_assets(run_id);
+
+    CREATE TABLE IF NOT EXISTS product_snapshots (
+      id TEXT PRIMARY KEY,
+      canonical_url TEXT NOT NULL,
+      run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+      region_code TEXT NOT NULL DEFAULT 'US',
+      platform TEXT NOT NULL,
+      title TEXT NOT NULL,
+      brand TEXT NOT NULL,
+      price_usd REAL NOT NULL,
+      net_price_eur REAL,
+      rating REAL,
+      review_count INTEGER NOT NULL DEFAULT 0,
+      monthly_bought_min INTEGER,
+      sold_count_cumulative INTEGER,
+      bsr_rank INTEGER,
+      in_stock INTEGER,
+      captured_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_product_snapshots_url ON product_snapshots(canonical_url);
+    CREATE INDEX IF NOT EXISTS idx_product_snapshots_run_id ON product_snapshots(run_id);
   `);
 
   addMissingColumns(sqlite, "runs", [
     { name: "regions_json", sql: `TEXT NOT NULL DEFAULT '["RO","DE","FR","IT","ES","US"]'` },
     { name: "include_dtc", sql: "INTEGER NOT NULL DEFAULT 1" },
+    { name: "search_intel_json", sql: "TEXT" },
+    { name: "ad_intel_json", sql: "TEXT" },
   ]);
 
   addMissingColumns(sqlite, "products", [
@@ -161,6 +188,7 @@ export function initializeSqliteSchema(sqlite: Database.Database) {
     { name: "gross_price_eur", sql: "REAL" },
     { name: "tracking_pixels_json", sql: "TEXT NOT NULL DEFAULT '[]'" },
     { name: "shipping_signals_json", sql: "TEXT" },
+    { name: "sales_signals_json", sql: "TEXT" },
     { name: "meta_ad_library_url", sql: "TEXT" },
   ]);
 

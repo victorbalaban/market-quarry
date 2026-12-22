@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Node.js >= 20 and tsx.
 metadata:
   author: MarketQuarry
-  version: "1.1"
+  version: "1.2"
 allowed-tools: Bash Read
 ---
 
@@ -41,4 +41,9 @@ npx tsx .agents/skills/market-stats-engine/scripts/run_stats.ts --runId "<runId>
   - `channelSpread`: `marketplaceMedianNetEur`, `independentDtcMedianNetEur`, `priceComparatorMedianNetEur`, `dtcPremiumPercent`.
   - `eanSkuSpreads`: Price dispersion across identical `gtinEan` SKUs.
   - `crossRegionArbitrage`: `opportunityScore` (`0–100`), `netSpreadEur`, `spreadPercent`, and provenance.
-- **Saturation & Revenue Band (`dataType = "estimated"`):** `hhiConcentration`, `top3BrandSharePercent`, `saturationScore`, and transparent `estimatedMarketRevenue` band.
+- **Sales Velocity, Deterministic Tiers & Positioning (`src/lib/marketing-metrics.ts`, browser-safe):**
+  - `salesVelocitySummary`: Counts listings with direct sales signals, `totalMonthlyBoughtFloor`, `totalCumulativeSold`, DTC pixel coverage (`pixelDetectedDtcCount`, `pixelCounts`), and `topSellers` leaderboard.
+  - `verifiedPricingTiers`: Quartile-anchored bands (`P0–P25`, `P25–P50`, `P50–P75`, `P75–P100`) with exact `listingCount`, `sharePercent`, `medianRating`, `avgReviewVelocityMonthly`, `monthlyBoughtFloor`, and `verified` provenance.
+  - `verifiedPositioningPoints`: Objective X/Y positioning scores (P5–P95 price percentile vs. rating/review/sales depth) with `verified` provenance.
+- **Saturation & Revenue Band:** `hhiConcentration`, `top3BrandSharePercent`, `saturationScore`, and transparent `estimatedMarketRevenue` band anchored on `monthlyBoughtMin * price` (`[1.0x..2.2x]`) where observed sales badges exist, falling back to `reviewVelocityMonthly` bounds otherwise.
+- **Module Boundary:** Keep pure browser-safe analytics in `src/lib/marketing-metrics.ts` so client components never pull in `fx-vat.ts` (`node:fs`).

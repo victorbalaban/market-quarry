@@ -52,6 +52,8 @@ function main() {
     const commerce = readJsonIfExists(path.join(runDir, "raw", "commerce_raw.json"));
     const dtc = readJsonIfExists(path.join(runDir, "raw", "dtc_raw.json"));
     const social = readJsonIfExists(path.join(runDir, "raw", "social_raw.json"));
+    const searchIntel = readJsonIfExists(path.join(runDir, "raw", "search_trends.json"));
+    const adIntel = readJsonIfExists(path.join(runDir, "raw", "ad_intel.json"));
     const analyticsWrap = readJsonIfExists(path.join(runDir, "analytics.json"));
     const synthesis = readJsonIfExists(path.join(runDir, "synthesis.json"));
 
@@ -134,6 +136,8 @@ function main() {
       socialSignals: scopedSocialSignals,
       gtm: synthesis.gtm,
       blueprint: synthesis.blueprint,
+      ...(searchIntel ? { searchIntel } : {}),
+      ...(adIntel ? { adIntel } : {}),
     };
   } else {
     console.error(

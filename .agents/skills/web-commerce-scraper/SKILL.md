@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Node.js >= 20, Playwright, and local Chrome or Chromium binary.
 metadata:
   author: MarketQuarry
-  version: "1.1"
+  version: "1.2"
 allowed-tools: Bash Read
 ---
 
@@ -44,3 +44,8 @@ npx tsx .agents/skills/web-commerce-scraper/scripts/run_commerce.ts --query "<qu
 
 - **3-Tier Fallback:** Playwright DOM with GDPR dismissal (`dismissGdprConsent`) -> public search-snippet proxy (`site:<marketplace>`) when DataDome/Cloudflare/CAPTCHA gates appear. Never bypasses CAPTCHAs.
 - **Currency & VAT:** Parses European and US price strings (`449,99 Lei`, `1.299,99 €`, `399,00 zł`, `$149.99`), converts via cached Frankfurter/ECB rates, and computes `netPriceEur` and `grossPriceEur`.
+- **Localized Sales & Demand Signals (`scripts/lib/sales-signals.ts`):** Extracts `salesSignals` directly from marketplace search cards and tracks `velocitySource`:
+  - **Amazon (US/DE/FR/IT/ES):** Localized `"X+ bought in past month"` (`monthlyBoughtMin`), BSR rank/category, badges (`Best Seller`, `Amazon's Choice`, `Overall Pick`, `Limited Deal`), and stock scarcity.
+  - **eBay:** Cumulative `"X sold"` (`soldCountCumulative`), `"X watching"` (`watcherCount`), `Top Rated` / low-stock badges.
+  - **Etsy:** `"X in cart"` (`inCartCount`), shop total sales (`shopTotalSales`), `Bestseller` / `Star Seller` / `Popular Now` / `Etsy's Pick`, plus ratings/review counts.
+  - **eMAG / Trendyol:** Stock scarcity (`Ultimele X produse`, `son X ürün`), favorite/order counters, and seller badges.

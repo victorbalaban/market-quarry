@@ -14,6 +14,8 @@ export const runs = sqliteTable("runs", {
   analyticsJson: text("analytics_json"),
   gtmJson: text("gtm_json"),
   blueprintJson: text("blueprint_json"),
+  searchIntelJson: text("search_intel_json"),
+  adIntelJson: text("ad_intel_json"),
   rawDir: text("raw_dir").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
@@ -46,6 +48,7 @@ export const products = sqliteTable("products", {
   grossPriceEur: real("gross_price_eur"),
   trackingPixelsJson: text("tracking_pixels_json").notNull().default("[]"),
   shippingSignalsJson: text("shipping_signals_json"),
+  salesSignalsJson: text("sales_signals_json"),
   metaAdLibraryUrl: text("meta_ad_library_url"),
   rating: real("rating"),
   reviewCount: integer("review_count").notNull().default(0),
@@ -104,4 +107,25 @@ export const gtmAssets = sqliteTable("gtm_assets", {
     .references(() => runs.id, { onDelete: "cascade" }),
   assetType: text("asset_type").notNull(), // 'ad_hook' | 'seo_cluster' | 'positioning_point' | 'pricing_tier'
   payloadJson: text("payload_json").notNull(),
+});
+
+export const productSnapshots = sqliteTable("product_snapshots", {
+  id: text("id").primaryKey(),
+  canonicalUrl: text("canonical_url").notNull(),
+  runId: text("run_id")
+    .notNull()
+    .references(() => runs.id, { onDelete: "cascade" }),
+  regionCode: text("region_code").notNull().default("US"),
+  platform: text("platform").notNull(),
+  title: text("title").notNull(),
+  brand: text("brand").notNull(),
+  priceUsd: real("price_usd").notNull(),
+  netPriceEur: real("net_price_eur"),
+  rating: real("rating"),
+  reviewCount: integer("review_count").notNull().default(0),
+  monthlyBoughtMin: integer("monthly_bought_min"),
+  soldCountCumulative: integer("sold_count_cumulative"),
+  bsrRank: integer("bsr_rank"),
+  inStock: integer("in_stock", { mode: "boolean" }),
+  capturedAt: text("captured_at").notNull(),
 });
