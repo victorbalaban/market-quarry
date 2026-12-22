@@ -1,7 +1,9 @@
 import path from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import {
+  getDefaultCurrencyForCountry,
   inferCountryAndRegionFromUrlOrPlatform,
+  isSupportedCurrency,
   normalizePriceWithVat,
   type FxRatesFromEur,
 } from "../src/lib/fx-vat";
@@ -16,6 +18,7 @@ import {
   ensureRunRawDir,
   installPlaywrightSsrfGuard,
   parseFlagArgs,
+  parseLocalizedQueriesFlags,
   parseRegionsList,
   sanitizeUntrustedText,
   slugifyQuery,
@@ -62,6 +65,7 @@ interface TierExtractionResult {
   tier: "tier1_jsonld" | "tier2_shopify_meta" | "tier3_atc_proximity" | "tier4_dom_fallback";
   title: string;
   brand: string;
+  productUrl?: string;
   rawPrice: number;
   rawCurrency: string;
   rating: number | null;
@@ -69,6 +73,32 @@ interface TierExtractionResult {
   gtinEan: string | null;
   availability: string | null;
   confidence: "high" | "medium" | "low";
+  matchText?: string;
+}
+
+export interface DtcCandidateDiagnostic {
+  regionCode: RegionCode;
+  url: string;
+  serpPage: number;
+  engine: string;
+  status: "extracted" | "blocked_captcha" | "http_error" | "not_found_page" | "no_price_found" | "filtered_irrelevant" | "error";
+  extractedCount: number;
+  tier?: string;
+  note?: string;
+}
+
+function isErrorPageTitle(title: string): boolean {
+  const lower = title.toLowerCase();
+  return (
+    lower.includes("nu am găsit pagina") ||
+    lower.includes("nu am gasit pagina") ||
+    lower.includes("pagina nu a fost găsită") ||
+    lower.includes("pagina nu a fost gasita") ||
+    lower.includes("page not found") ||
+    lower.includes("seite nicht gefunden") ||
+    lower.includes("page introuvable") ||
+    /\b404\b/.test(lower)
+  );
 }
 
 function flattenJsonLdNodes(parsed: unknown): Record<string, unknown>[] {
@@ -92,6 +122,50 @@ function flattenJsonLdNodes(parsed: unknown): Record<string, unknown>[] {
     out.push(obj);
   }
   return out;
+}
+
+const VALID_GTIN_RE = /^(?:\d{8}|\d{12,14})$/;
+
+function extractValidGtin(node: Record<string, unknown>): string | null {
+  const candidates = [node.gtin13, node.gtin, node.gtin12, node.gtin14, node.gtin8];
+  for (const c of candidates) {
+    if (!c) continue;
+    const cleaned = String(c).trim().replace(/[\s-]/g, "");
+    if (VALID_GTIN_RE.test(cleaned)) return cleaned;
+  }
+  return null;
+}
+
+function isLikelyCategoryUrl(rawUrl: string): boolean {
+  try {
+    const p = new URL(rawUrl).pathname.toLowerCase();
+    return (
+      p === "/" ||
+      /\/(categorie|category|product-category|collections|categorie-produs|catalog|lampi|lampadare|search|cautare|c)\b/.test(p)
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function fetchJsonFollowingSafeRedirects(url: string, timeoutMs = 4500): Promise<unknown | null> {
+  let cur = url;
+  for (let hop = 0; hop < 3; hop++) {
+    await assertSafePublicUrlWithDns(cur);
+    const res = await fetch(cur, {
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "manual",
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc) return null;
+      cur = new URL(loc, cur).toString();
+      continue;
+    }
+    if (!res.ok) return null;
+    return await res.json();
+  }
+  return null;
 }
 
 function tryTier1JsonLdAll(
@@ -119,12 +193,21 @@ function tryTier1JsonLdAll(
           offersRaw && typeof offersRaw === "object"
             ? (offersRaw as Record<string, unknown>)
             : undefined;
-        const cur = String(offerObj?.priceCurrency || defaultCurrency).slice(0, 3);
+        const priceSpecRaw = offerObj?.priceSpecification;
+        const priceSpecObj = Array.isArray(priceSpecRaw)
+          ? (priceSpecRaw[0] as Record<string, unknown> | undefined)
+          : priceSpecRaw && typeof priceSpecRaw === "object"
+            ? (priceSpecRaw as Record<string, unknown>)
+            : undefined;
+        const cur = String(
+          offerObj?.priceCurrency || priceSpecObj?.priceCurrency || defaultCurrency
+        ).slice(0, 3);
         const parsedPrice = parseLocalizedPrice(
-          (offerObj?.price ?? offerObj?.lowPrice ?? offerObj?.highPrice) as
-            | string
-            | number
-            | undefined,
+          (offerObj?.price ??
+            offerObj?.lowPrice ??
+            offerObj?.highPrice ??
+            priceSpecObj?.price ??
+            priceSpecObj?.minPrice) as string | number | undefined,
           cur
         );
         if (!parsedPrice) continue;
@@ -134,7 +217,7 @@ function tryTier1JsonLdAll(
         if (!title || seenTitles.has(titleKey)) continue;
         seenTitles.add(titleKey);
 
-        const gtin = node.gtin13 || node.gtin || node.gtin12 || node.gtin14 || node.sku || null;
+        const gtin = extractValidGtin(node);
         const agg =
           node.aggregateRating && typeof node.aggregateRating === "object"
             ? (node.aggregateRating as Record<string, unknown>)
@@ -177,72 +260,124 @@ async function tryTier2ShopifyAndMeta(
   url: string,
   html: string,
   fallbackTitle: string,
-  defaultCurrency: string
-): Promise<TierExtractionResult | null> {
-  // Check Shopify /products/<handle>.json if product URL on Shopify store
-  try {
-    const parsedUrl = new URL(url);
-    if (
-      parsedUrl.pathname.includes("/products/") &&
-      (html.toLowerCase().includes("shopify") || html.toLowerCase().includes("cdn.shopify"))
-    ) {
+  defaultCurrency: string,
+  maxProducts = 5
+): Promise<TierExtractionResult[]> {
+  const lowerHtml = html.toLowerCase();
+  const isShopify =
+    lowerHtml.includes("cdn.shopify.com") ||
+    lowerHtml.includes("window.shopify") ||
+    lowerHtml.includes("shopify-section");
+
+  if (isShopify) {
+    try {
+      const parsedUrl = new URL(url);
+      const isProductUrl = parsedUrl.pathname.includes("/products/");
+      const collectionMatch = parsedUrl.pathname.match(/\/collections\/([^/?#]+)/);
       const handleMatch = parsedUrl.pathname.match(/\/products\/([^/?#]+)/);
-      if (handleMatch) {
+
+      // Detect Shopify active currency before parsing /products.json (which omits currency codes)
+      const shopifyCurMatch =
+        html.match(/"currency"\s*:\s*\{\s*"active"\s*:\s*"([A-Z]{3})"/) ||
+        html.match(/meta[^>]+property=["'](?:product:)?price:currency["'][^>]+content=["']([A-Z]{3})["']/i) ||
+        html.match(/Shopify\.currency\s*=\s*\{[^}]*"active"\s*:\s*"([A-Z]{3})"/);
+      const shopifyCurrency = shopifyCurMatch?.[1]?.toUpperCase() || defaultCurrency;
+
+      if (isProductUrl && handleMatch) {
         const jsonUrl = `${parsedUrl.origin}/products/${handleMatch[1]}.json`;
-        await assertSafePublicUrlWithDns(jsonUrl);
-        const res = await fetch(jsonUrl, {
-          signal: AbortSignal.timeout(4000),
-          redirect: "manual",
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            product?: {
-              title?: string;
-              vendor?: string;
-              variants?: Array<{ price?: string; sku?: string; available?: boolean }>;
-            };
+        const data = (await fetchJsonFollowingSafeRedirects(jsonUrl, 4500)) as {
+          product?: {
+            title?: string;
+            vendor?: string;
+            handle?: string;
+            product_type?: string;
+            tags?: string[] | string;
+            variants?: Array<{ price?: string; sku?: string; available?: boolean }>;
           };
-          const prod = data.product;
-          const variant = prod?.variants?.[0];
-          const p = parseLocalizedPrice(variant?.price, defaultCurrency);
-          if (prod && p) {
-            return {
+        } | null;
+        const prod = data?.product;
+        const variant = prod?.variants?.[0];
+        const p = parseLocalizedPrice(variant?.price, shopifyCurrency);
+        if (prod && p) {
+          const tagsStr = Array.isArray(prod.tags) ? prod.tags.join(" ") : prod.tags || "";
+          return [
+            {
               tier: "tier2_shopify_meta",
               title: prod.title || fallbackTitle,
               brand: prod.vendor || "",
+              productUrl: prod.handle ? `${parsedUrl.origin}/products/${prod.handle}` : url,
               rawPrice: p.amount,
               rawCurrency: p.currency,
               rating: null,
               reviewCount: 0,
-              gtinEan: variant?.sku ? String(variant.sku) : null,
+              gtinEan: null,
               availability: variant?.available ? "InStock" : "OutOfStock",
               confidence: "high",
-            };
-          }
+              matchText: `${prod.title || ""} ${prod.handle || ""} ${prod.product_type || ""} ${tagsStr}`,
+            },
+          ];
         }
+      } else {
+        const catalogUrl = collectionMatch
+          ? `${parsedUrl.origin}/collections/${collectionMatch[1]}/products.json?limit=15`
+          : `${parsedUrl.origin}/products.json?limit=15`;
+        const data = (await fetchJsonFollowingSafeRedirects(catalogUrl, 4500)) as {
+          products?: Array<{
+            title?: string;
+            vendor?: string;
+            handle?: string;
+            product_type?: string;
+            tags?: string[] | string;
+            variants?: Array<{ price?: string; sku?: string; available?: boolean }>;
+          }>;
+        } | null;
+        const out: TierExtractionResult[] = [];
+        for (const prod of data?.products ?? []) {
+          if (out.length >= maxProducts * 2) break;
+          const variant = prod.variants?.find((v) => v.available) ?? prod.variants?.[0];
+          const p = parseLocalizedPrice(variant?.price, shopifyCurrency);
+          if (!prod.title || !p) continue;
+          const tagsStr = Array.isArray(prod.tags) ? prod.tags.join(" ") : prod.tags || "";
+          out.push({
+            tier: "tier2_shopify_meta",
+            title: prod.title.trim(),
+            brand: (prod.vendor || "").trim(),
+            productUrl: prod.handle ? `${parsedUrl.origin}/products/${prod.handle}` : url,
+            rawPrice: p.amount,
+            rawCurrency: p.currency,
+            rating: null,
+            reviewCount: 0,
+            gtinEan: null,
+            availability: variant?.available ? "InStock" : "OutOfStock",
+            confidence: "high",
+            matchText: `${prod.title} ${prod.handle || ""} ${prod.product_type || ""} ${tagsStr}`,
+          });
+        }
+        if (out.length > 0) return out;
       }
+    } catch {
+      // Continue to OG/Microdata checks
     }
-  } catch {
-    // Continue to OG/Microdata checks
   }
 
-  // OpenGraph & Microdata tags
+  // OpenGraph & Microdata tags (avoid inner named functions so tsx/esbuild __name helper isn't injected)
   const meta = await page.evaluate(() => {
-    const getMeta = (sel: string) =>
-      document.querySelector(sel)?.getAttribute("content") ||
-      document.querySelector(sel)?.textContent ||
-      "";
-    const ogTitle = getMeta('meta[property="og:title"]');
-    const priceAmt =
-      getMeta('meta[property="product:price:amount"]') ||
-      getMeta('meta[property="og:price:amount"]') ||
-      getMeta('[itemprop="price"]');
-    const priceCur =
-      getMeta('meta[property="product:price:currency"]') ||
-      getMeta('meta[property="og:price:currency"]') ||
-      getMeta('[itemprop="priceCurrency"]');
-    const brand = getMeta('[itemprop="brand"]');
-    return { ogTitle, priceAmt, priceCur, brand };
+    const ogTitleEl = document.querySelector('meta[property="og:title"]');
+    const priceAmtEl =
+      document.querySelector('meta[property="product:price:amount"]') ||
+      document.querySelector('meta[property="og:price:amount"]') ||
+      document.querySelector('[itemprop="price"]');
+    const priceCurEl =
+      document.querySelector('meta[property="product:price:currency"]') ||
+      document.querySelector('meta[property="og:price:currency"]') ||
+      document.querySelector('[itemprop="priceCurrency"]');
+    const brandEl = document.querySelector('[itemprop="brand"]');
+    return {
+      ogTitle: ogTitleEl?.getAttribute("content") || ogTitleEl?.textContent || "",
+      priceAmt: priceAmtEl?.getAttribute("content") || priceAmtEl?.textContent || "",
+      priceCur: priceCurEl?.getAttribute("content") || priceCurEl?.textContent || "",
+      brand: brandEl?.getAttribute("content") || brandEl?.textContent || "",
+    };
   });
 
   const parsedMetaPrice = parseLocalizedPrice(
@@ -250,21 +385,23 @@ async function tryTier2ShopifyAndMeta(
     meta.priceCur || defaultCurrency
   );
   if (parsedMetaPrice) {
-    return {
-      tier: "tier2_shopify_meta",
-      title: (meta.ogTitle || fallbackTitle).trim(),
-      brand: meta.brand.trim(),
-      rawPrice: parsedMetaPrice.amount,
-      rawCurrency: parsedMetaPrice.currency,
-      rating: null,
-      reviewCount: 0,
-      gtinEan: null,
-      availability: null,
-      confidence: "medium",
-    };
+    return [
+      {
+        tier: "tier2_shopify_meta",
+        title: (meta.ogTitle || fallbackTitle).trim(),
+        brand: meta.brand.trim(),
+        rawPrice: parsedMetaPrice.amount,
+        rawCurrency: parsedMetaPrice.currency,
+        rating: null,
+        reviewCount: 0,
+        gtinEan: null,
+        availability: null,
+        confidence: "medium",
+      },
+    ];
   }
 
-  return null;
+  return [];
 }
 
 function tryTier3AtcProximity(
@@ -306,6 +443,136 @@ function tryTier3AtcProximity(
   return null;
 }
 
+async function tryTier4ProductCards(
+  page: Page,
+  pageUrl: string,
+  defaultCurrency: string,
+  maxProducts = 5
+): Promise<TierExtractionResult[]> {
+  const cards = await page.evaluate(() => {
+    const cardSelectors = [
+      "li.product",
+      ".product-item-info",
+      ".product-item",
+      ".product-box",
+      ".plp-fragment-wrapper",
+      "article.product",
+      "[data-product-id]",
+      "[data-product-sku]",
+      "[class*='product-card']",
+      "[class*='product-tile']",
+      "[class*='productCard']",
+      ".grid__item",
+    ];
+    const seen = new Set<Element>();
+    const results: Array<{ title: string; priceText: string; href: string }> = [];
+
+    for (const sel of cardSelectors) {
+      const nodes = Array.from(document.querySelectorAll(sel));
+      for (const node of nodes) {
+        if (seen.has(node)) continue;
+        if (
+          node.closest(
+            "header, nav, footer, .cart, .minicart, .mini-cart, .widget_shopping_cart, .smile-es-range-slider, [class*='filter' i]"
+          )
+        ) {
+          continue;
+        }
+        seen.add(node);
+
+        const titleEl = node.querySelector(
+          ".woocommerce-loop-product__title, .product-item-link, .product-name, .product-title, .plp-price-module__product-name, h2 a, h3 a, h2, h3, [class*='product-name'], [class*='product-title'], [class*='productName']"
+        );
+        const title = (titleEl?.textContent || "").replace(/\s+/g, " ").trim();
+        if (!title || title.length < 3 || title.length > 180) continue;
+
+        const priceSelectors = [
+          ".special-price .price",
+          ".special-price",
+          "ins .woocommerce-Price-amount",
+          ".lw-price__price",
+          "[data-price-amount]",
+          ".plp-price__integer",
+          ".price-container .price",
+          ".woocommerce-Price-amount",
+          ".product-price",
+          "[class*='price-gross']",
+          ".price",
+        ];
+        let priceText = "";
+        for (const ps of priceSelectors) {
+          const pEl = node.querySelector(ps);
+          if (!pEl) continue;
+          if (pEl.closest("del, s, .old-price, .rrp, .smile-es-range-slider")) continue;
+          const attrPrice = pEl.getAttribute("data-price-amount");
+          const txt = (attrPrice || pEl.textContent || "").replace(/\s+/g, " ").trim();
+          if (txt && txt.length <= 60 && /\d/.test(txt)) {
+            priceText = txt;
+            break;
+          }
+        }
+        if (!priceText) continue;
+
+        const linkEl =
+          (titleEl?.tagName === "A" ? (titleEl as HTMLAnchorElement) : null) ??
+          node.querySelector("a[href]");
+        const rawHref = linkEl?.getAttribute("href") || "";
+        const href =
+          rawHref &&
+          !rawHref.startsWith("#") &&
+          !rawHref.startsWith("javascript:") &&
+          !/\/(wishlist|compare|cart|cos|checkout)\b/i.test(rawHref)
+            ? rawHref
+            : "";
+        results.push({ title, priceText, href });
+        if (results.length >= 16) return results;
+      }
+      if (results.length >= 4) break;
+    }
+    return results;
+  });
+
+  const out: TierExtractionResult[] = [];
+  const seenTitles = new Set<string>();
+  for (const card of cards) {
+    if (out.length >= maxProducts * 2) break;
+    if (/livrare|transport|shipping|de la|pan[ăa] la|rrp\s*-?\d+%/i.test(card.priceText)) {
+      continue;
+    }
+    const parsed = parseLocalizedPrice(card.priceText, defaultCurrency);
+    if (!parsed || parsed.amount < 8) continue;
+    const key = card.title.toLowerCase();
+    if (seenTitles.has(key)) continue;
+    seenTitles.add(key);
+
+    let productUrl = pageUrl;
+    if (card.href) {
+      try {
+        const resolved = new URL(card.href, pageUrl).toString();
+        if (resolved.startsWith("http")) productUrl = resolved;
+      } catch {
+        // Keep pageUrl
+      }
+    }
+
+    out.push({
+      tier: "tier4_dom_fallback",
+      title: card.title,
+      brand: "",
+      productUrl,
+      rawPrice: parsed.amount,
+      rawCurrency: parsed.currency,
+      rating: null,
+      reviewCount: 0,
+      gtinEan: null,
+      availability: null,
+      confidence: "medium",
+      matchText: `${card.title} ${productUrl}`,
+    });
+  }
+  return out;
+}
+
 async function tryTier4DomFallback(
   page: Page,
   fallbackTitle: string,
@@ -313,7 +580,10 @@ async function tryTier4DomFallback(
 ): Promise<TierExtractionResult | null> {
   const candidates = await page.evaluate(() => {
     const selectors = [
+      ".special-price .price",
+      "ins .woocommerce-Price-amount",
       ".woocommerce-Price-amount",
+      ".lw-price__price",
       ".product-price",
       ".price--main",
       "[data-product-price]",
@@ -323,16 +593,26 @@ async function tryTier4DomFallback(
     const texts: string[] = [];
     for (const sel of selectors) {
       document.querySelectorAll(sel).forEach((el) => {
+        if (
+          el.closest(
+            "header, nav, footer, del, s, .old-price, .cart, .minicart, .mini-cart, .widget_shopping_cart, .smile-es-range-slider, [class*='filter' i], [class*='badge' i], [class*='coupon' i], [class*='discount' i], [class*='promo' i]"
+          )
+        ) {
+          return;
+        }
         const t = (el.textContent || "").replace(/\s+/g, " ").trim();
-        if (t && t.length <= 40) texts.push(t);
+        if (t && t.length <= 45) texts.push(t);
       });
-      if (texts.length >= 4) break;
+      if (texts.length >= 6) break;
     }
     return texts;
   });
 
   for (const raw of candidates) {
-    if (/livrare|transport|shipping|rate/i.test(raw)) continue;
+    if (/livrare|transport|shipping|rate|de la|pan[ăa] la/i.test(raw)) continue;
+    // Require an explicit currency symbol/code in fallback DOM text so bare numbers
+    // (like "-50%" or filter/coupon badges) are never misread as prices.
+    if (!/(?:\bron\b|\blei\b|\beur\b|€|\$|£|zł|\bpln\b|\busd\b)/i.test(raw)) continue;
     const parsed = parseLocalizedPrice(raw, defaultCurrency);
     if (parsed && parsed.amount >= 8) {
       return {
@@ -362,9 +642,15 @@ export async function scrapeIndependentDtcFromCandidates(params: {
   nowIso: string;
 }): Promise<{
   items: ProductItem[];
-  diagnostics: { attempted: number; extracted: number; skippedBlocked: number };
+  diagnostics: {
+    attempted: number;
+    extracted: number;
+    skippedBlocked: number;
+    candidates: DtcCandidateDiagnostic[];
+  };
 }> {
   const items: ProductItem[] = [];
+  const candidateLogs: DtcCandidateDiagnostic[] = [];
   let attempted = 0;
   let skippedBlocked = 0;
   const page = await params.context.newPage();
@@ -374,16 +660,50 @@ export async function scrapeIndependentDtcFromCandidates(params: {
       const candidate = params.candidates[i];
       attempted++;
       try {
-        await page.goto(candidate.url, {
+        const response = await page.goto(candidate.url, {
           waitUntil: "domcontentloaded",
-          timeout: 11000,
+          timeout: 12000,
         });
+        if (response && response.status() >= 400) {
+          candidateLogs.push({
+            regionCode: candidate.regionCode,
+            url: candidate.url,
+            serpPage: candidate.serpPage ?? 1,
+            engine: candidate.engine ?? "serp",
+            status: "http_error",
+            extractedCount: 0,
+            note: `HTTP ${response.status()}`,
+          });
+          continue;
+        }
         await dismissGdprConsent(page);
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(550);
+
+        const pageTitle = await page.title().catch(() => "");
+        if (isErrorPageTitle(pageTitle)) {
+          candidateLogs.push({
+            regionCode: candidate.regionCode,
+            url: candidate.url,
+            serpPage: candidate.serpPage ?? 1,
+            engine: candidate.engine ?? "serp",
+            status: "not_found_page",
+            extractedCount: 0,
+            note: pageTitle.slice(0, 80),
+          });
+          continue;
+        }
 
         const html = await page.content();
         if (detectAntiBotOrCaptcha(html)) {
           skippedBlocked++;
+          candidateLogs.push({
+            regionCode: candidate.regionCode,
+            url: candidate.url,
+            serpPage: candidate.serpPage ?? 1,
+            engine: candidate.engine ?? "serp",
+            status: "blocked_captcha",
+            extractedCount: 0,
+          });
           continue;
         }
 
@@ -396,48 +716,116 @@ export async function scrapeIndependentDtcFromCandidates(params: {
           )
         );
 
+        const inferredForUrl = inferCountryAndRegionFromUrlOrPlatform(
+          candidate.url,
+          "shopify_dtc"
+        );
+        const effectiveCountry =
+          inferredForUrl.countryCode !== "US"
+            ? inferredForUrl.countryCode
+            : candidate.countryCode;
+        const effectiveDefaultCurrency =
+          inferredForUrl.countryCode !== "US"
+            ? getDefaultCurrencyForCountry(inferredForUrl.countryCode)
+            : candidate.defaultCurrency;
+
         let extractedList = tryTier1JsonLdAll(
           jsonLdBlocks,
           candidate.title,
-          candidate.defaultCurrency,
+          effectiveDefaultCurrency,
           5
         );
         if (extractedList.length === 0) {
+          extractedList = await tryTier2ShopifyAndMeta(
+            page,
+            candidate.url,
+            html,
+            candidate.title,
+            effectiveDefaultCurrency,
+            5
+          );
+        }
+        if (extractedList.length === 0) {
+          extractedList = await tryTier4ProductCards(
+            page,
+            candidate.url,
+            effectiveDefaultCurrency,
+            5
+          );
+        }
+        // Avoid mislabeling category/listing pages with a single fallback price + category title
+        if (extractedList.length === 0 && !isLikelyCategoryUrl(candidate.url)) {
           const single =
-            (await tryTier2ShopifyAndMeta(
-              page,
-              candidate.url,
-              html,
-              candidate.title,
-              candidate.defaultCurrency
-            )) ??
             tryTier3AtcProximity(
               bodyText,
               candidate.title,
-              candidate.defaultCurrency
+              effectiveDefaultCurrency
             ) ??
             (await tryTier4DomFallback(
               page,
               candidate.title,
-              candidate.defaultCurrency
+              effectiveDefaultCurrency
             ));
           if (single) extractedList = [single];
         }
-        if (extractedList.length === 0) continue;
+        if (extractedList.length === 0) {
+          candidateLogs.push({
+            regionCode: candidate.regionCode,
+            url: candidate.url,
+            serpPage: candidate.serpPage ?? 1,
+            engine: candidate.engine ?? "serp",
+            status: "no_price_found",
+            extractedCount: 0,
+          });
+          continue;
+        }
 
-        const relevantList = params.query
-          ? extractedList.filter((ex) =>
-              isRelevantToQuery(params.query!, ex.title, candidate.url, candidate.title)
+        const productMatchQuery = candidate.baseMatchQuery || params.query;
+        const relevantList = (() => {
+          if (!productMatchQuery) return extractedList.slice(0, 5);
+          const strict = extractedList.filter((ex) =>
+            isRelevantToQuery(
+              productMatchQuery,
+              ex.matchText ?? ex.title,
+              ex.productUrl ?? candidate.url,
+              ""
             )
-          : extractedList;
-        if (relevantList.length === 0) continue;
+          );
+          if (strict.length > 0) return strict.slice(0, 5);
+          // On a storefront/category page that already passed strict query relevance,
+          // accept items whose own title/URL matches at least 1 query token (e.g. handles
+          // specifying oak/walnut or lamp subtype without repeating both words).
+          const loose = extractedList.filter((ex) => {
+            const hay = `${ex.matchText ?? ex.title} ${ex.productUrl ?? ""}`.toLowerCase();
+            const norm = hay.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            return productMatchQuery
+              .toLowerCase()
+              .normalize("NFD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .split(/[^a-z0-9]+/)
+              .filter((t) => t.length >= 3)
+              .some((tok) => {
+                const stem = tok.length >= 5 ? tok.slice(0, tok.length - 1) : tok;
+                return norm.includes(tok) || (stem.length >= 4 && norm.includes(stem));
+              });
+          });
+          return loose.slice(0, 5);
+        })();
+        if (relevantList.length === 0) {
+          candidateLogs.push({
+            regionCode: candidate.regionCode,
+            url: candidate.url,
+            serpPage: candidate.serpPage ?? 1,
+            engine: candidate.engine ?? "serp",
+            status: "filtered_irrelevant",
+            extractedCount: 0,
+            tier: extractedList[0]?.tier,
+            note: `Filtered ${extractedList.length} extracted items not matching query`,
+          });
+          continue;
+        }
 
-        const inferred = inferCountryAndRegionFromUrlOrPlatform(
-          candidate.url,
-          "shopify_dtc"
-        );
-        const countryCode =
-          inferred.countryCode !== "US" ? inferred.countryCode : candidate.countryCode;
+        const countryCode = effectiveCountry;
         const regionCode =
           countryCode === "RO"
             ? "RO"
@@ -449,8 +837,14 @@ export async function scrapeIndependentDtcFromCandidates(params: {
           .replace(/^www\./, "")
           .split(".")[0];
 
+        let skippedUnknownFx = 0;
         for (let prodIdx = 0; prodIdx < relevantList.length; prodIdx++) {
           const extracted = relevantList[prodIdx];
+          if (!isSupportedCurrency(extracted.rawCurrency, params.fxRates)) {
+            skippedUnknownFx++;
+            continue;
+          }
+          const itemUrl = extracted.productUrl || candidate.url;
           const norm = normalizePriceWithVat({
             rawPrice: extracted.rawPrice,
             rawCurrency: extracted.rawCurrency,
@@ -461,7 +855,7 @@ export async function scrapeIndependentDtcFromCandidates(params: {
           const fingerprint = fingerprintStorefront({
             html,
             bodyText,
-            url: candidate.url,
+            url: itemUrl,
             countryCode,
             jsonLdAvailability: extracted.availability,
           });
@@ -482,7 +876,7 @@ export async function scrapeIndependentDtcFromCandidates(params: {
             title: sanitizeUntrustedText(extracted.title, 160),
             brand: sanitizeUntrustedText(cleanBrand, 80),
             platform: params.productType === "physical" ? "shopify_dtc" : "direct_saas",
-            url: candidate.url,
+            url: itemUrl,
             price: norm.priceUsd,
             currency: "USD",
             nativePrice:
@@ -507,7 +901,7 @@ export async function scrapeIndependentDtcFromCandidates(params: {
             reviewCount: extracted.reviewCount,
             reviewVelocityMonthly:
               extracted.reviewCount > 0
-                ? Math.max(1, Math.round(extracted.reviewCount / 24))
+                ? Math.min(120, Math.max(1, Math.round(extracted.reviewCount / 36)))
                 : null,
             pricingModel:
               params.productType === "physical" ? "one_time" : "subscription_monthly",
@@ -518,7 +912,7 @@ export async function scrapeIndependentDtcFromCandidates(params: {
             provenance: {
               dataType: "verified",
               confidence: extracted.confidence,
-              sourceUrls: [candidate.url],
+              sourceUrls: [itemUrl],
               quotes: [],
               methodology: `SERP (Page ${candidate.serpPage ?? 1}, ${candidate.engine ?? "serp"}) independent storefront via ${extracted.tier}; CMS=${fingerprint.cmsPlatform}; VAT=${Math.round(norm.vatRate * 100)}%; FX=${params.fxLabel}.`,
               sampleSize: 1,
@@ -526,8 +920,26 @@ export async function scrapeIndependentDtcFromCandidates(params: {
             scrapedAt: params.nowIso,
           });
         }
-      } catch {
-        // Skip slow or unreachable domains gracefully
+        candidateLogs.push({
+          regionCode: candidate.regionCode,
+          url: candidate.url,
+          serpPage: candidate.serpPage ?? 1,
+          engine: candidate.engine ?? "serp",
+          status: relevantList.length - skippedUnknownFx > 0 ? "extracted" : "no_price_found",
+          extractedCount: Math.max(0, relevantList.length - skippedUnknownFx),
+          tier: relevantList[0]?.tier,
+          ...(skippedUnknownFx > 0 ? { note: `Skipped ${skippedUnknownFx} item(s) with unsupported FX currency` } : {}),
+        });
+      } catch (err) {
+        candidateLogs.push({
+          regionCode: candidate.regionCode,
+          url: candidate.url,
+          serpPage: candidate.serpPage ?? 1,
+          engine: candidate.engine ?? "serp",
+          status: "error",
+          extractedCount: 0,
+          note: err instanceof Error ? err.message.slice(0, 120) : "unknown_error",
+        });
       }
     }
   } finally {
@@ -540,6 +952,7 @@ export async function scrapeIndependentDtcFromCandidates(params: {
       attempted,
       extracted: items.length,
       skippedBlocked,
+      candidates: candidateLogs,
     },
   };
 }
@@ -573,6 +986,7 @@ async function main() {
   const runId = flags.runId || `run_${slug}_latest`;
   const productType = detectProductType(query, flags.type);
   const regions: RegionCode[] = parseRegionsList(flags.regions, flags.region, query);
+  const localizedQueriesByRegion = parseLocalizedQueriesFlags(flags);
   const maxPerRegion = flags.maxPerRegion ? Number(flags.maxPerRegion) : 20;
   const minSerpPages = flags.minSerpPages ? Number(flags.minSerpPages) : 2;
   const maxSerpPages = flags.maxSerpPages ? Number(flags.maxSerpPages) : 4;
@@ -591,6 +1005,7 @@ async function main() {
     const discovery = await discoverIndependentStorefronts({
       context,
       query,
+      localizedQueriesByRegion,
       regions,
       productType,
       maxPerRegion,

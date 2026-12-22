@@ -2,7 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { getRunStatusByIdOrSlug, upsertFullRun } from "../src/db/repository";
 import { MarketRunPayloadSchema, type MarketRunPayload } from "../src/lib/schema";
-import { parseFlagArgs, recordRunStage, resolveRunDir, writeJsonPretty } from "./lib/run-utils";
+import {
+  buildProductDedupKey,
+  parseFlagArgs,
+  recordRunStage,
+  resolveRunDir,
+  writeJsonPretty,
+} from "./lib/run-utils";
 
 function readJsonIfExists(filePath: string) {
   if (!fs.existsSync(filePath)) return null;
@@ -18,9 +24,7 @@ function mergeProductLists(
   for (const item of [...primary, ...extra]) {
     if (!item || typeof item !== "object") continue;
     const obj = item as { url?: string; title?: string };
-    const key = `${String(obj.url || "").toLowerCase()}|${String(obj.title || "")
-      .toLowerCase()
-      .slice(0, 42)}`;
+    const key = buildProductDedupKey(String(obj.url || ""), String(obj.title || ""));
     if (!seen.has(key)) {
       seen.add(key);
       out.push(item);
@@ -76,6 +80,14 @@ function main() {
       commerce.products ?? [],
       dtc?.products ?? []
     ).map((p) => ({ ...p, id: scopeId(p.id as string) }));
+
+    const expectedSampleCount = Number(analyticsWrap.analytics?.sampleCount ?? -1);
+    if (expectedSampleCount !== -1 && mergedProducts.length !== expectedSampleCount) {
+      console.error(
+        `[validate_and_commit] Drift detected: merged products (${mergedProducts.length}) != analytics.sampleCount (${expectedSampleCount}). Re-run scripts/compute_stats.ts before committing.`
+      );
+      process.exit(1);
+    }
 
     const scopedAnalytics = {
       ...analyticsWrap.analytics,

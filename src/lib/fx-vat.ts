@@ -28,6 +28,10 @@ export const FALLBACK_EUR_RATES: Record<string, number> = {
   CZK: 25.15,
   HUF: 406.0,
   DKK: 7.46,
+  BGN: 1.956,
+  TRY: 38.5,
+  CAD: 1.49,
+  AUD: 1.65,
 };
 
 export const COUNTRY_STANDARD_VAT: Record<string, number> = {
@@ -41,13 +45,56 @@ export const COUNTRY_STANDARD_VAT: Record<string, number> = {
   BE: 0.21,
   AT: 0.20,
   SE: 0.25,
+  DK: 0.25,
+  FI: 0.255,
+  IE: 0.23,
+  PT: 0.23,
+  GR: 0.24,
+  BG: 0.20,
+  HR: 0.25,
+  SK: 0.23,
+  SI: 0.22,
   CZ: 0.21,
   HU: 0.27,
+  CH: 0.081,
   GB: 0.20,
   UK: 0.20,
   EU: 0.20,
   US: 0.0,
 };
+
+export const COUNTRY_DEFAULT_CURRENCY: Record<string, string> = {
+  RO: "RON",
+  DE: "EUR",
+  FR: "EUR",
+  IT: "EUR",
+  ES: "EUR",
+  NL: "EUR",
+  BE: "EUR",
+  AT: "EUR",
+  IE: "EUR",
+  PT: "EUR",
+  FI: "EUR",
+  GR: "EUR",
+  SK: "EUR",
+  SI: "EUR",
+  HR: "EUR",
+  EU: "EUR",
+  PL: "PLN",
+  SE: "SEK",
+  DK: "DKK",
+  CZ: "CZK",
+  HU: "HUF",
+  CH: "CHF",
+  BG: "BGN",
+  GB: "GBP",
+  UK: "GBP",
+  US: "USD",
+};
+
+export function getDefaultCurrencyForCountry(countryCode: string): string {
+  return COUNTRY_DEFAULT_CURRENCY[countryCode.trim().toUpperCase()] ?? "USD";
+}
 
 export const RO_REDUCED_VAT_RATE = 0.11;
 
@@ -91,7 +138,7 @@ export function inferCountryAndRegionFromUrlOrPlatform(
   if (plat === "bol" || /\.nl(\/|$|\?)/.test(lowerUrl)) {
     return { regionCode: "EU", countryCode: "NL" };
   }
-  if (/\.co\.uk(\/|$|\?)/.test(lowerUrl)) {
+  if (/\.co\.uk(\/|$|\?)|\.uk(\/|$|\?)/.test(lowerUrl)) {
     return { regionCode: "EU", countryCode: "GB" };
   }
   if (/\.fr(\/|$|\?)/.test(lowerUrl)) {
@@ -102,6 +149,51 @@ export function inferCountryAndRegionFromUrlOrPlatform(
   }
   if (/\.es(\/|$|\?)/.test(lowerUrl)) {
     return { regionCode: "EU", countryCode: "ES" };
+  }
+  if (/\.at(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "AT" };
+  }
+  if (/\.be(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "BE" };
+  }
+  if (/\.cz(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "CZ" };
+  }
+  if (/\.se(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "SE" };
+  }
+  if (/\.dk(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "DK" };
+  }
+  if (/\.hu(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "HU" };
+  }
+  if (/\.ch(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "CH" };
+  }
+  if (/\.ie(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "IE" };
+  }
+  if (/\.pt(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "PT" };
+  }
+  if (/\.fi(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "FI" };
+  }
+  if (/\.gr(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "GR" };
+  }
+  if (/\.bg(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "BG" };
+  }
+  if (/\.hr(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "HR" };
+  }
+  if (/\.sk(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "SK" };
+  }
+  if (/\.si(\/|$|\?)/.test(lowerUrl)) {
+    return { regionCode: "EU", countryCode: "SI" };
   }
   if (/\.eu(\/|$|\?)/.test(lowerUrl)) {
     return { regionCode: "EU", countryCode: "EU" };
@@ -153,7 +245,7 @@ export async function getDailyFxRatesFromEur(): Promise<FxRatesFromEur> {
 
   try {
     const res = await fetch(
-      "https://api.frankfurter.app/latest?from=EUR&to=RON,USD,GBP,PLN,CHF,SEK,CZK,HUF,DKK",
+      "https://api.frankfurter.app/latest?from=EUR&to=RON,USD,GBP,PLN,CHF,SEK,CZK,HUF,DKK,BGN,TRY,CAD,AUD",
       { signal: AbortSignal.timeout(5000) }
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -200,21 +292,45 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+export function isSupportedCurrency(
+  currency: string,
+  fxRates: Record<string, number> = FALLBACK_EUR_RATES
+): boolean {
+  const code = currency.trim().toUpperCase();
+  if (code === "EUR") return true;
+  const rate = fxRates[code] ?? FALLBACK_EUR_RATES[code];
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0;
+}
+
+export function tryConvertAmount(
+  amount: number,
+  fromCurrency: string,
+  toCurrency: string,
+  fxRates: Record<string, number> = FALLBACK_EUR_RATES
+): number | null {
+  const from = fromCurrency.trim().toUpperCase();
+  const to = toCurrency.trim().toUpperCase();
+  if (!Number.isFinite(amount)) return null;
+  if (from === to) return round2(amount);
+  if (!isSupportedCurrency(from, fxRates) || !isSupportedCurrency(to, fxRates)) {
+    return null;
+  }
+  const fromPerEur = from === "EUR" ? 1.0 : fxRates[from] ?? FALLBACK_EUR_RATES[from];
+  const toPerEur = to === "EUR" ? 1.0 : fxRates[to] ?? FALLBACK_EUR_RATES[to];
+  return round2((amount / fromPerEur) * toPerEur);
+}
+
 export function convertAmount(
   amount: number,
   fromCurrency: string,
   toCurrency: string,
   fxRates: Record<string, number>
 ): number {
-  const from = fromCurrency.toUpperCase();
-  const to = toCurrency.toUpperCase();
-  if (from === to) return round2(amount);
-
-  const fromPerEur = from === "EUR" ? 1.0 : fxRates[from] ?? FALLBACK_EUR_RATES[from] ?? 1.0;
-  const toPerEur = to === "EUR" ? 1.0 : fxRates[to] ?? FALLBACK_EUR_RATES[to] ?? 1.0;
-
-  const amountInEur = amount / fromPerEur;
-  return round2(amountInEur * toPerEur);
+  const converted = tryConvertAmount(amount, fromCurrency, toCurrency, fxRates);
+  if (converted !== null) return converted;
+  throw new Error(
+    `Unsupported FX currency conversion: ${fromCurrency.toUpperCase()} -> ${toCurrency.toUpperCase()}`
+  );
 }
 
 export function normalizePriceWithVat(params: {

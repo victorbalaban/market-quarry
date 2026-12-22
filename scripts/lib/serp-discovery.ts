@@ -11,6 +11,7 @@ export interface SerpCandidate {
   countryCode: string;
   defaultCurrency: string;
   localizedQuery: string;
+  baseMatchQuery?: string;
   serpPage?: number;
   engine?: string;
 }
@@ -44,6 +45,8 @@ const EXCLUDED_DOMAINS = [
   "temu.com",
   "olx.",
   "okazii.ro",
+  "breslo.ro",
+  "favi.ro",
   "skroutz.",
   "price.ro",
   "ceneo.pl",
@@ -141,15 +144,24 @@ export function isRelevantToQuery(
   if (keywords.length === 0) return true;
 
   const haystack = normalizeAsciiLower(`${title} ${url} ${snippet}`);
+  const tokens = haystack.split(/[^a-z0-9]+/).filter(Boolean);
   let matches = 0;
   for (const kw of keywords) {
-    const stem = kw.length >= 5 ? kw.slice(0, kw.length - 1) : kw;
-    if (haystack.includes(kw) || (stem.length >= 4 && haystack.includes(stem))) {
-      matches++;
-    }
+    // Improved multi-language stemmer (handles RO lampa/lampi, EN wooden/wood, lighting/light)
+    let stem = kw;
+    if (kw.endsWith("ing") && kw.length >= 6) stem = kw.slice(0, -3);
+    else if (kw.endsWith("en") && kw.length >= 6) stem = kw.slice(0, -2);
+    else if (kw.length >= 5) stem = kw.slice(0, -1);
+
+    const matched = tokens.some(
+      (tok) =>
+        tok === kw ||
+        (stem.length >= 4 && (tok.startsWith(stem) || (tok.length >= 4 && kw.startsWith(tok))))
+    );
+    if (matched) matches++;
   }
 
-  const required = keywords.length >= 4 ? 2 : 1;
+  const required = keywords.length >= 2 ? 2 : 1;
   return matches >= required;
 }
 
@@ -172,7 +184,8 @@ export function isIndependentStorefrontUrl(rawUrl: string): boolean {
 export function buildLocalizedCommercialQueries(
   baseQuery: string,
   regions: RegionCode[],
-  productType: "physical" | "digital_saas"
+  productType: "physical" | "digital_saas",
+  localizedQueriesByRegion?: Partial<Record<RegionCode, string>>
 ): Array<{
   regionCode: RegionCode;
   countryCode: string;
@@ -180,6 +193,7 @@ export function buildLocalizedCommercialQueries(
   kl: string;
   hl: string;
   gl: string;
+  baseMatchQuery: string;
   localizedQuery: string;
 }> {
   const configs: Array<{
@@ -189,10 +203,12 @@ export function buildLocalizedCommercialQueries(
     kl: string;
     hl: string;
     gl: string;
+    baseMatchQuery: string;
     localizedQuery: string;
   }> = [];
 
   if (regions.includes("RO")) {
+    const roBase = localizedQueriesByRegion?.RO || baseQuery;
     configs.push({
       regionCode: "RO",
       countryCode: "RO",
@@ -200,14 +216,28 @@ export function buildLocalizedCommercialQueries(
       kl: "ro-ro",
       hl: "ro",
       gl: "ro",
+      baseMatchQuery: roBase,
       localizedQuery:
         productType === "physical"
-          ? `${baseQuery} pret`
-          : `${baseQuery} pret romania`,
+          ? `${roBase} pret`
+          : `${roBase} pret romania`,
     });
+    if (productType === "physical") {
+      configs.push({
+        regionCode: "RO",
+        countryCode: "RO",
+        defaultCurrency: "RON",
+        kl: "ro-ro",
+        hl: "ro",
+        gl: "ro",
+        baseMatchQuery: roBase,
+        localizedQuery: roBase,
+      });
+    }
   }
 
   if (regions.includes("EU")) {
+    const euBase = localizedQueriesByRegion?.EU || baseQuery;
     configs.push({
       regionCode: "EU",
       countryCode: "DE",
@@ -215,10 +245,11 @@ export function buildLocalizedCommercialQueries(
       kl: "de-de",
       hl: "de",
       gl: "de",
+      baseMatchQuery: euBase,
       localizedQuery:
         productType === "physical"
-          ? `${baseQuery} kaufen`
-          : `${baseQuery} preise`,
+          ? `${euBase} kaufen`
+          : `${euBase} preise`,
     });
     configs.push({
       regionCode: "EU",
@@ -227,14 +258,16 @@ export function buildLocalizedCommercialQueries(
       kl: "fr-fr",
       hl: "fr",
       gl: "fr",
+      baseMatchQuery: euBase,
       localizedQuery:
         productType === "physical"
-          ? `${baseQuery} acheter`
-          : `${baseQuery} tarif`,
+          ? `${euBase} acheter`
+          : `${euBase} tarif`,
     });
   }
 
   if (regions.includes("US")) {
+    const usBase = localizedQueriesByRegion?.US || baseQuery;
     configs.push({
       regionCode: "US",
       countryCode: "US",
@@ -242,10 +275,11 @@ export function buildLocalizedCommercialQueries(
       kl: "us-en",
       hl: "en",
       gl: "us",
+      baseMatchQuery: usBase,
       localizedQuery:
         productType === "physical"
-          ? `${baseQuery} buy price`
-          : `${baseQuery} pricing`,
+          ? `${usBase} buy price`
+          : `${usBase} pricing`,
     });
   }
 
@@ -297,8 +331,11 @@ async function dismissGoogleConsentIfPresent(page: Page): Promise<void> {
   try {
     const acceptBtn = page.locator("button#L2AGLb, form[action*='consent.google'] button").first();
     if ((await acceptBtn.count()) > 0 && (await acceptBtn.isVisible({ timeout: 400 }))) {
-      await acceptBtn.click({ timeout: 800 });
-      await page.waitForTimeout(500);
+      await Promise.allSettled([
+        page.waitForLoadState("domcontentloaded", { timeout: 6000 }),
+        acceptBtn.click({ timeout: 1200 }),
+      ]);
+      await page.waitForTimeout(800);
       return;
     }
   } catch {
@@ -310,6 +347,7 @@ async function dismissGoogleConsentIfPresent(page: Page): Promise<void> {
 export async function discoverIndependentStorefronts(params: {
   context: BrowserContext;
   query: string;
+  localizedQueriesByRegion?: Partial<Record<RegionCode, string>>;
   regions: RegionCode[];
   productType: "physical" | "digital_saas";
   maxPerRegion?: number;
@@ -328,12 +366,14 @@ export async function discoverIndependentStorefronts(params: {
   const queries = buildLocalizedCommercialQueries(
     params.query,
     params.regions,
-    params.productType
+    params.productType,
+    params.localizedQueriesByRegion
   );
 
   const candidates: SerpCandidate[] = [];
   const seenUrlKeys = new Set<string>();
   const hostCounts = new Map<string, number>();
+  const regionCounts = new Map<RegionCode, number>();
   const diagnostics: SerpQueryDiagnostic[] = [];
 
   const tryAddLink = (opts: {
@@ -343,12 +383,12 @@ export async function discoverIndependentStorefronts(params: {
     qCfg: (typeof queries)[number];
     serpPage: number;
     engine: string;
-    currentAdded: number;
   }): number => {
-    if (opts.currentAdded >= maxPerRegion) return 0;
+    const curRegionCount = regionCounts.get(opts.qCfg.regionCode) ?? 0;
+    if (curRegionCount >= maxPerRegion) return 0;
     if (!opts.title || opts.title.startsWith("http")) return 0;
     if (!isIndependentStorefrontUrl(opts.href)) return 0;
-    if (!isRelevantToQuery(params.query, opts.title, opts.href, opts.snippet)) return 0;
+    if (!isRelevantToQuery(opts.qCfg.baseMatchQuery, opts.title, opts.href, opts.snippet)) return 0;
 
     const keyInfo = canonicalUrlKey(opts.href);
     if (!keyInfo) return 0;
@@ -358,6 +398,7 @@ export async function discoverIndependentStorefronts(params: {
 
     seenUrlKeys.add(keyInfo.urlKey);
     hostCounts.set(keyInfo.host, countForHost + 1);
+    regionCounts.set(opts.qCfg.regionCode, curRegionCount + 1);
 
     candidates.push({
       title: opts.title || keyInfo.host,
@@ -367,6 +408,7 @@ export async function discoverIndependentStorefronts(params: {
       countryCode: opts.qCfg.countryCode,
       defaultCurrency: opts.qCfg.defaultCurrency,
       localizedQuery: opts.qCfg.localizedQuery,
+      baseMatchQuery: opts.qCfg.baseMatchQuery,
       serpPage: opts.serpPage,
       engine: opts.engine,
     });
@@ -393,7 +435,7 @@ export async function discoverIndependentStorefronts(params: {
         try {
           await page.goto(googleUrl, { waitUntil: "domcontentloaded", timeout: 14000 });
           await dismissGoogleConsentIfPresent(page);
-          await page.waitForTimeout(1300);
+          await page.waitForTimeout(1600);
           pagesChecked++;
 
           const currentUrl = page.url();
@@ -435,7 +477,6 @@ export async function discoverIndependentStorefronts(params: {
               qCfg,
               serpPage: pageIdx + 1,
               engine: "google_serp",
-              currentAdded: added,
             });
             added += inc;
             pageAdded += inc;
@@ -452,8 +493,8 @@ export async function discoverIndependentStorefronts(params: {
         }
       }
 
-      // 2. Fallback 1: DuckDuckGo SERP (paginated up to maxPages)
-      if (added === 0) {
+      // 2. Fallback 1: DuckDuckGo SERP (scoped to organic results + snippets, paginated up to maxPages)
+      if (added === 0 && (regionCounts.get(qCfg.regionCode) ?? 0) < maxPerRegion) {
         engineUsed = "duckduckgo_serp";
         let ddgPages = 0;
         try {
@@ -465,26 +506,40 @@ export async function discoverIndependentStorefronts(params: {
 
           for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
             ddgPages++;
-            const rawLinks = await page.evaluate(() =>
-              Array.from(document.querySelectorAll('a[href^="http"]')).map((a) => ({
-                href: (a as HTMLAnchorElement).href,
-                title: (a.textContent || "").replace(/\s+/g, " ").trim(),
-              }))
-            );
+            const rawLinks = await page.evaluate(() => {
+              const anchors = Array.from(
+                document.querySelectorAll(
+                  'a[data-testid="result-title-a"], article h2 a, a.result__a'
+                )
+              );
+              return anchors.map((a) => {
+                const container = a.closest("article, li, div.result");
+                const snippetEl = container?.querySelector(
+                  '[data-result="snippet"], .result__snippet, [class*="snippet"]'
+                );
+                return {
+                  href: (a as HTMLAnchorElement).href,
+                  title: (a.textContent || "").replace(/\s+/g, " ").trim(),
+                  snippet: (snippetEl?.textContent || "")
+                    .replace(/\s+/g, " ")
+                    .trim()
+                    .slice(0, 260),
+                };
+              });
+            });
 
             for (const link of rawLinks) {
               added += tryAddLink({
                 href: link.href,
                 title: link.title,
-                snippet: "",
+                snippet: link.snippet,
                 qCfg,
                 serpPage: pageIdx + 1,
                 engine: "duckduckgo_serp",
-                currentAdded: added,
               });
             }
 
-            if (pageIdx + 1 >= minPages && added >= maxPerRegion) break;
+            if (pageIdx + 1 >= minPages && (regionCounts.get(qCfg.regionCode) ?? 0) >= maxPerRegion) break;
             const moreBtn = page.locator("button#more-results, a.result--more__btn").first();
             if ((await moreBtn.count()) > 0 && (await moreBtn.isVisible({ timeout: 500 }))) {
               await moreBtn.click({ timeout: 1500 });
@@ -499,17 +554,14 @@ export async function discoverIndependentStorefronts(params: {
         pagesChecked = Math.max(pagesChecked, ddgPages);
       }
 
-      // 3. Fallback 2: Bing SERP (at least minPages=2, up to maxPages=4)
-      if (added === 0) {
+      // 3. Fallback 2: Bing SERP (at least minPages=2, up to maxPages=4; no site:.ro lock so .com RO DTC stores are kept)
+      if (added === 0 && (regionCounts.get(qCfg.regionCode) ?? 0) < maxPerRegion) {
         engineUsed = "bing_serp_fallback";
         let bingPages = 0;
-        const bingQ =
-          qCfg.regionCode === "RO"
-            ? `${qCfg.localizedQuery} site:.ro`
-            : qCfg.localizedQuery;
+        const bingQ = qCfg.localizedQuery;
 
         for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
-          if (pageIdx >= minPages && added >= maxPerRegion) break;
+          if (pageIdx >= minPages && (regionCounts.get(qCfg.regionCode) ?? 0) >= maxPerRegion) break;
           const first = pageIdx * 10 + 1;
           try {
             const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(bingQ)}&first=${first}`;
@@ -518,23 +570,28 @@ export async function discoverIndependentStorefronts(params: {
             bingPages++;
 
             const bingLinks = await page.evaluate(() =>
-              Array.from(document.querySelectorAll(".b_algo h2 a")).map((a) => ({
-                href: (a as HTMLAnchorElement).href,
-                title: (a.textContent || "").replace(/\s+/g, " ").trim(),
-              }))
+              Array.from(document.querySelectorAll(".b_algo")).map((el) => {
+                const a = el.querySelector("h2 a") as HTMLAnchorElement | null;
+                const p = el.querySelector(".b_caption p, p");
+                return {
+                  href: a?.href || "",
+                  title: (a?.textContent || "").replace(/\s+/g, " ").trim(),
+                  snippet: (p?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 260),
+                };
+              })
             );
 
             let pageAdded = 0;
             for (const link of bingLinks) {
+              if (!link.href) continue;
               const resolvedUrl = decodeBingTrackingUrl(link.href);
               const inc = tryAddLink({
                 href: resolvedUrl,
                 title: link.title,
-                snippet: "",
+                snippet: link.snippet,
                 qCfg,
                 serpPage: pageIdx + 1,
                 engine: "bing_serp_fallback",
-                currentAdded: added,
               });
               added += inc;
               pageAdded += inc;

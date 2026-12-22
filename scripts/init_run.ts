@@ -5,6 +5,7 @@ import {
   ensureRunRawDir,
   generateRunId,
   parseFlagArgs,
+  parseLocalizedQueriesFlags,
   parseRegionsList,
   recordRunStage,
   slugifyQuery,
@@ -34,6 +35,7 @@ async function main() {
   const runId = flags.runId || generateRunId(slug);
   const productType = detectProductType(query, flags.type);
   const regions = parseRegionsList(flags.regions, flags.region, query);
+  const localizedQueriesByRegion = parseLocalizedQueriesFlags(flags);
   const includeDtc = flags["include-dtc"] !== "false" && flags.includeDtc !== "false";
   const rawDir = ensureRunRawDir(runId);
 
@@ -55,6 +57,7 @@ async function main() {
     runId,
     slug,
     query,
+    localizedQueriesByRegion,
     productType,
     regions,
     includeDtc,

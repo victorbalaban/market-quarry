@@ -7,10 +7,12 @@ import {
   ensureRunRawDir,
   isPublicHttpUrl,
   parseFlagArgs,
+  parseLocalizedQueriesFlags,
   parseRegionsList,
   recordRunStage,
   safeFetchText,
   sanitizeUntrustedText,
+  searchWebIndexWithFallback,
   slugifyQuery,
   writeJsonPretty,
   type MarketRegion,
@@ -46,34 +48,29 @@ async function fetchRedditViaSearchFallback(
       : region === "eu"
         ? `site:reddit.com ${query} europe OR eu`
         : `site:reddit.com ${query}`;
-  const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(
-    regionalQuery
-  )}`;
-  const res = await safeFetchText(ddgUrl, 12000);
-  if (!res.ok) {
+  const searchRes = await searchWebIndexWithFallback({
+    query: regionalQuery,
+    maxResults: 10,
+    timeoutMs: 12000,
+  });
+  if (!searchRes.ok) {
     return {
       signals: [],
       rawQuotes: [],
       diagnostic: {
         source: "reddit_search_fallback",
-        status: res.blockedReason === "rate_limited_429" ? "rate_limited" : "error",
+        status: searchRes.blockedReason === "rate_limited_429" ? "rate_limited" : "error",
         count: 0,
-        note: res.blockedReason,
+        note: searchRes.blockedReason,
       },
     };
   }
 
   const signals: SocialSignalItem[] = [];
   const rawQuotes: QuoteEvidence[] = [];
-  const regex =
-    /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>)?/g;
-  let m: RegExpExecArray | null;
-  while ((m = regex.exec(res.text)) !== null && signals.length < 5) {
-    let href = m[1];
-    if (href.includes("uddg=")) {
-      const u = href.match(/uddg=([^&]+)/);
-      if (u) href = decodeURIComponent(u[1]);
-    }
+  for (const hit of searchRes.results) {
+    if (signals.length >= 5) break;
+    const href = hit.url;
     if (!isPublicHttpUrl(href)) continue;
     let parsedHost = "";
     try {
@@ -83,8 +80,8 @@ async function fetchRedditViaSearchFallback(
     }
     if (!(parsedHost === "reddit.com" || parsedHost.endsWith(".reddit.com"))) continue;
     if (!href.includes("/r/")) continue;
-    const title = sanitizeUntrustedText(m[2].replace(/<[^>]+>/g, ""), 200);
-    const snippet = sanitizeUntrustedText((m[3] || "").replace(/<[^>]+>/g, ""), 320);
+    const title = sanitizeUntrustedText(hit.title, 200);
+    const snippet = sanitizeUntrustedText(hit.snippet, 320);
     const subMatch = href.match(/reddit\.com\/r\/([^/]+)/);
     const subLabel = subMatch ? `r/${subMatch[1]}` : "reddit";
     const today = new Date().toISOString().slice(0, 10);
@@ -122,7 +119,7 @@ async function fetchRedditViaSearchFallback(
         sourceUrls: [href],
         quotes,
         methodology:
-          "Reddit JSON endpoint blocked (403/429); collected verified Reddit thread URLs and excerpts via search index fallback.",
+          `Reddit JSON endpoint blocked (403/429); collected verified Reddit thread URLs and excerpts via ${searchRes.engine} fallback.`,
         sampleSize: Math.max(1, quotes.length),
       },
     });
@@ -135,7 +132,7 @@ async function fetchRedditViaSearchFallback(
       source: "reddit_search_fallback",
       status: signals.length > 0 ? "fallback" : "empty",
       count: signals.length,
-      note: "Used DuckDuckGo site:reddit.com fallback",
+      note: `Used ${searchRes.engine} site:reddit.com fallback`,
     },
   };
 }
@@ -302,10 +299,29 @@ function parseYouTubeViews(text: string): number {
   return Math.round(num);
 }
 
-async function fetchYouTubeSignals(query: string): Promise<{
+function parseRelativePublishDate(raw: string | undefined): string {
+  const fallback = new Date().toISOString().slice(0, 10);
+  if (!raw) return fallback;
+  const lower = raw.toLowerCase();
+  const m = lower.match(/(\d+)\s*(second|sec|minute|min|hour|day|week|month|year|zi|zile|saptaman|lun|an)/i);
+  if (!m) return fallback;
+  const n = Number(m[1]);
+  const unit = m[2];
+  const d = new Date();
+  if (unit.startsWith("year") || unit.startsWith("an")) d.setFullYear(d.getFullYear() - n);
+  else if (unit.startsWith("month") || unit.startsWith("lun")) d.setMonth(d.getMonth() - n);
+  else if (unit.startsWith("week") || unit.startsWith("sapt")) d.setDate(d.getDate() - n * 7);
+  else if (unit.startsWith("day") || unit.startsWith("zi")) d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+async function fetchYouTubeSignals(query: string, appendReview = true): Promise<{
   signals: SocialSignalItem[];
   diagnostic: SocialDiagnostic;
 }> {
+  const searchQuery = appendReview && !/\b(review|pareri|recenzie)\b/i.test(query)
+    ? `${query} review`
+    : query;
   if (hasYtDlp()) {
     try {
       const stdout = execFileSync(
@@ -314,7 +330,7 @@ async function fetchYouTubeSignals(query: string): Promise<{
           "--dump-json",
           "--flat-playlist",
           "--no-warnings",
-          `ytsearch5:${query} review`,
+          `ytsearch5:${searchQuery}`,
         ],
         { encoding: "utf8", timeout: 20000 }
       );
@@ -372,7 +388,7 @@ async function fetchYouTubeSignals(query: string): Promise<{
 
   // Fallback: public YouTube search HTML ytInitialData extraction
   const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
-    `${query} review`
+    searchQuery
   )}`;
   const res = await safeFetchText(searchUrl, 12000);
   if (!res.ok) {
@@ -426,6 +442,8 @@ async function fetchYouTubeSignals(query: string): Promise<{
           80
         );
         const viewText = vr.viewCountText?.simpleText || "0";
+        const publishedText = vr.publishedTimeText?.simpleText || "";
+        const publishedAt = parseRelativePublishDate(publishedText);
         const snippet = sanitizeUntrustedText(
           vr.detailedMetadataSnippets?.[0]?.snippetText?.runs
             ?.map((r: { text: string }) => r.text)
@@ -441,7 +459,7 @@ async function fetchYouTubeSignals(query: string): Promise<{
           url: videoUrl,
           engagementCount: parseYouTubeViews(viewText),
           commentCount: 0,
-          publishedAt: new Date().toISOString().slice(0, 10),
+          publishedAt,
           summary: snippet.slice(0, 240),
           keyHooks: [title],
           quotes: [
@@ -451,6 +469,7 @@ async function fetchYouTubeSignals(query: string): Promise<{
               platform: "youtube",
               url: videoUrl,
               sentiment: "mixed",
+              publishedAt,
             },
           ],
           dataType: "verified",
@@ -496,56 +515,48 @@ async function fetchTikTokSignals(query: string): Promise<{
   signals: SocialSignalItem[];
   diagnostic: SocialDiagnostic;
 }> {
-  const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(
-    `site:tiktok.com ${query}`
-  )}`;
-  const res = await safeFetchText(ddgUrl, 10000);
-  if (!res.ok) {
+  const searchRes = await searchWebIndexWithFallback({
+    query: `site:tiktok.com ${query}`,
+    maxResults: 6,
+    timeoutMs: 10000,
+  });
+  if (!searchRes.ok) {
     return {
       signals: [],
       diagnostic: {
         source: "tiktok_search",
-        status: res.blockedReason === "rate_limited_429" ? "rate_limited" : "error",
+        status: searchRes.blockedReason === "rate_limited_429" ? "rate_limited" : "error",
         count: 0,
-        note: res.blockedReason,
+        note: searchRes.blockedReason,
       },
     };
   }
 
   const signals: SocialSignalItem[] = [];
-  const regex =
-    /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>)?/g;
-  let m: RegExpExecArray | null;
-  while ((m = regex.exec(res.text)) !== null && signals.length < 3) {
-    let href = m[1];
-    if (href.includes("uddg=")) {
-      const u = href.match(/uddg=([^&]+)/);
-      if (u) href = decodeURIComponent(u[1]);
-    }
-    if (!href.includes("tiktok.com")) continue;
-    const title = m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    const snippet = (m[3] || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    const handleMatch = href.match(/tiktok\.com\/(@[^/]+)/);
+  for (const hit of searchRes.results) {
+    if (signals.length >= 3) break;
+    if (!hit.url.includes("tiktok.com")) continue;
+    const handleMatch = hit.url.match(/tiktok\.com\/(@[^/]+)/);
     const author = handleMatch ? handleMatch[1] : "@tiktok_creator";
 
     signals.push({
-      id: `soc_tt_${signals.length}_${slugifyQuery(title).slice(0, 20)}`,
+      id: `soc_tt_${signals.length}_${slugifyQuery(hit.title).slice(0, 20)}`,
       platform: "tiktok",
-      title,
+      title: hit.title,
       author,
-      url: href,
+      url: hit.url,
       engagementCount: 0,
       commentCount: 0,
       publishedAt: new Date().toISOString().slice(0, 10),
-      summary: snippet || title,
-      keyHooks: [title.slice(0, 140)],
-      quotes: snippet
+      summary: hit.snippet || hit.title,
+      keyHooks: [hit.title.slice(0, 140)],
+      quotes: hit.snippet
         ? [
             {
-              quote: snippet.slice(0, 240),
+              quote: hit.snippet.slice(0, 240),
               author,
               platform: "tiktok",
-              url: href,
+              url: hit.url,
               sentiment: "mixed",
             },
           ]
@@ -554,10 +565,10 @@ async function fetchTikTokSignals(query: string): Promise<{
       provenance: {
         dataType: "verified",
         confidence: "low",
-        sourceUrls: [href],
+        sourceUrls: [hit.url],
         quotes: [],
         methodology:
-          "Collected public TikTok discovery links via search index fallback (engagement counts omitted where unexposed).",
+          `Collected public TikTok discovery links via ${searchRes.engine} fallback (engagement counts/dates omitted where unexposed).`,
         sampleSize: 1,
       },
     });
@@ -569,6 +580,7 @@ async function fetchTikTokSignals(query: string): Promise<{
       source: "tiktok_search",
       status: signals.length > 0 ? "fallback" : "empty",
       count: signals.length,
+      note: `Engine: ${searchRes.engine}`,
     },
   };
 }
@@ -587,10 +599,15 @@ async function main() {
   const runId = flags.runId || `run_${slug}_latest`;
   const productType = detectProductType(query, flags.type);
   const regionsList = parseRegionsList(flags.regions, flags.region, query);
+  const localizedQueries = parseLocalizedQueriesFlags(flags);
+  const includeDtc = flags["include-dtc"] !== "false" && flags.includeDtc !== "false";
+  const hasRoDiacriticOrToken = /\b(lampa|lemn|pret|masiv|veioza|lustra|pentru|din|romania|pareri|cumpara)\b/i.test(query);
   const region: MarketRegion =
     regionsList.length === 1
       ? (regionsList[0].toLowerCase() as MarketRegion)
-      : detectRegion(query, flags.region);
+      : regionsList.includes("RO") && (hasRoDiacriticOrToken || Boolean(localizedQueries.RO))
+        ? "ro"
+        : detectRegion(query, flags.region);
   const rawDir = ensureRunRawDir(runId);
 
   recordRunStage({
@@ -598,15 +615,19 @@ async function main() {
     slug,
     query,
     productType,
+    regions: regionsList,
+    includeDtc,
     status: "scraping_social",
     progressPercent: 48,
     stageMessage: `Collecting YouTube, Reddit, and TikTok buyer discussions (${region.toUpperCase()})...`,
   });
 
+  const roSocialQuery = localizedQueries.RO || query;
+  const ytQuery = region === "ro" ? `${roSocialQuery} pareri` : (localizedQueries.US || query);
   const [reddit, youtube, tiktok] = await Promise.all([
-    fetchRedditSignals(query, region),
-    fetchYouTubeSignals(region === "ro" ? `${query} pareri` : query),
-    fetchTikTokSignals(query),
+    fetchRedditSignals(region === "ro" ? roSocialQuery : (localizedQueries.US || query), region),
+    fetchYouTubeSignals(ytQuery, region !== "ro"),
+    fetchTikTokSignals(region === "ro" ? roSocialQuery : (localizedQueries.US || query)),
   ]);
 
   const signals = [...youtube.signals, ...reddit.signals, ...tiktok.signals];
@@ -629,6 +650,8 @@ async function main() {
     slug,
     query,
     productType,
+    regions: regionsList,
+    includeDtc,
     status: "scraping_social",
     progressPercent: 64,
     stageMessage: `Collected ${signals.length} social signals (${reddit.rawQuotes.length} verbatim quotes).`,

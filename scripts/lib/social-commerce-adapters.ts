@@ -14,7 +14,7 @@ import { dismissGdprConsent } from "./gdpr-dismiss";
 import type { SourceDiagnostic } from "./marketplace-adapters";
 import {
   detectAntiBotOrCaptcha,
-  safeFetchText,
+  searchWebIndexWithFallback,
   slugifyQuery,
 } from "./run-utils";
 import { isRelevantToQuery } from "./serp-discovery";
@@ -116,52 +116,40 @@ async function discoverSocialCommerceCandidates(
     for (const q of queries) {
       if (regionCount >= Math.min(maxPerRegion, 12)) break;
 
-      const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q.dork)}`;
-      const res = await safeFetchText(ddgUrl, 12000);
-      if (!res.ok) {
+      const searchRes = await searchWebIndexWithFallback({
+        query: q.dork,
+        maxResults: 8,
+        timeoutMs: 12000,
+      });
+      if (!searchRes.ok) {
         diagnostics.push({
           source: `social_commerce_serp_${q.platform}`,
           regionCode: region,
-          url: ddgUrl,
-          status: res.blockedReason === "rate_limited_429" ? "rate_limited" : "blocked",
+          url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q.dork)}`,
+          status: searchRes.blockedReason === "rate_limited_429" ? "rate_limited" : "blocked",
           extractedCount: 0,
-          note: res.blockedReason || "DuckDuckGo SERP unavailable",
+          note: searchRes.blockedReason || "Search index unavailable",
         });
         continue;
       }
 
-      const regex =
-        /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>)?/g;
-      let match: RegExpExecArray | null;
       let foundForQuery = 0;
-
-      while ((match = regex.exec(res.text)) !== null && foundForQuery < 4) {
-        let href = match[1];
-        if (href.includes("uddg=")) {
-          const u = href.match(/uddg=([^&]+)/);
-          if (u) href = decodeURIComponent(u[1]);
-        }
-        const detected = detectSocialPlatformFromUrl(href);
+      for (const hit of searchRes.results) {
+        if (foundForQuery >= 4) break;
+        const detected = detectSocialPlatformFromUrl(hit.url);
         if (!detected || detected !== q.platform) continue;
 
-        const cleanUrl = href.split("#")[0];
+        const cleanUrl = hit.url.split("#")[0];
         if (seenUrls.has(cleanUrl)) continue;
-
-        const title = match[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-        const snippet = (match[3] || "")
-          .replace(/<[^>]+>/g, "")
-          .replace(/\s+/g, " ")
-          .trim();
-
-        if (!isRelevantToQuery(query, title, cleanUrl, snippet)) continue;
+        if (!isRelevantToQuery(query, hit.title, cleanUrl, hit.snippet)) continue;
 
         seenUrls.add(cleanUrl);
         candidates.push({
           platform: detected,
           regionCode: region,
           url: cleanUrl,
-          title,
-          snippet,
+          title: hit.title,
+          snippet: hit.snippet,
         });
         foundForQuery++;
         regionCount++;
@@ -170,9 +158,10 @@ async function discoverSocialCommerceCandidates(
       diagnostics.push({
         source: `social_commerce_serp_${q.platform}`,
         regionCode: region,
-        url: ddgUrl,
+        url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q.dork)}`,
         status: foundForQuery > 0 ? "ok" : "empty",
         extractedCount: foundForQuery,
+        note: `Engine: ${searchRes.engine}`,
       });
     }
   }
@@ -227,13 +216,21 @@ async function extractDomSocialProduct(
   method: string;
   confidence: "high" | "medium";
 } | null> {
+  // Avoid inner named functions inside page.evaluate() (tsx/esbuild __name injection bug)
   const raw = await page.evaluate(() => {
-    const meta = (nameOrProp: string): string | null => {
-      const el =
-        document.querySelector(`meta[property="${nameOrProp}"]`) ||
-        document.querySelector(`meta[name="${nameOrProp}"]`);
-      return el?.getAttribute("content")?.trim() || null;
-    };
+    const ogTitleEl =
+      document.querySelector('meta[property="og:title"]') ||
+      document.querySelector('meta[name="og:title"]');
+    const ogBrandEl =
+      document.querySelector('meta[property="product:brand"]') ||
+      document.querySelector('meta[property="og:site_name"]');
+    const metaPriceEl =
+      document.querySelector('meta[property="product:price:amount"]') ||
+      document.querySelector('meta[property="og:price:amount"]') ||
+      document.querySelector('meta[name="twitter:data1"]');
+    const metaCurrencyEl =
+      document.querySelector('meta[property="product:price:currency"]') ||
+      document.querySelector('meta[property="og:price:currency"]');
 
     const jsonLdScripts = Array.from(
       document.querySelectorAll('script[type="application/ld+json"]')
@@ -245,15 +242,10 @@ async function extractDomSocialProduct(
     const hydrationText = rehydrationEl?.textContent || "";
 
     return {
-      ogTitle: meta("og:title") || document.title || null,
-      ogBrand: meta("product:brand") || meta("og:site_name") || null,
-      metaPrice:
-        meta("product:price:amount") ||
-        meta("og:price:amount") ||
-        meta("twitter:data1") ||
-        null,
-      metaCurrency:
-        meta("product:price:currency") || meta("og:price:currency") || null,
+      ogTitle: ogTitleEl?.getAttribute("content")?.trim() || document.title || null,
+      ogBrand: ogBrandEl?.getAttribute("content")?.trim() || null,
+      metaPrice: metaPriceEl?.getAttribute("content")?.trim() || null,
+      metaCurrency: metaCurrencyEl?.getAttribute("content")?.trim() || null,
       jsonLdScripts,
       hydrationText: hydrationText.slice(0, 180_000),
     };
@@ -262,36 +254,64 @@ async function extractDomSocialProduct(
   const defaultCur =
     fallbackRegion === "RO" ? "RON" : fallbackRegion === "EU" ? "EUR" : "USD";
 
-  // Tier 1: Schema.org Product JSON-LD
+  // Tier 1: Schema.org Product JSON-LD (flattens @graph and itemListElement)
   for (const script of raw.jsonLdScripts) {
     try {
       const parsed = JSON.parse(script);
-      const nodes = Array.isArray(parsed) ? parsed : [parsed];
+      const queue: unknown[] = Array.isArray(parsed) ? [...parsed] : [parsed];
+      const nodes: Record<string, unknown>[] = [];
+      while (queue.length > 0) {
+        const cur = queue.shift();
+        if (!cur || typeof cur !== "object") continue;
+        const obj = cur as Record<string, unknown>;
+        if (Array.isArray(obj["@graph"])) queue.push(...obj["@graph"]);
+        if (Array.isArray(obj.itemListElement)) {
+          for (const el of obj.itemListElement) {
+            if (el && typeof el === "object") {
+              const eObj = el as Record<string, unknown>;
+              queue.push(eObj.item ?? eObj);
+            }
+          }
+        }
+        nodes.push(obj);
+      }
       for (const node of nodes) {
-        if (!node || typeof node !== "object") continue;
         const types = Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]];
-        if (!types.some((t) => String(t).toLowerCase() === "product")) continue;
-        const offers = Array.isArray(node.offers) ? node.offers[0] : node.offers;
-        const priceVal = offers?.price ?? offers?.lowPrice;
-        const curVal = offers?.priceCurrency || defaultCur;
+        if (!types.some((t) => String(t).toLowerCase().includes("product"))) continue;
+        const offersRaw = Array.isArray(node.offers) ? node.offers[0] : node.offers;
+        const offers = offersRaw && typeof offersRaw === "object" ? (offersRaw as Record<string, unknown>) : undefined;
+        const specRaw = offers?.priceSpecification;
+        const specObj = Array.isArray(specRaw)
+          ? (specRaw[0] as Record<string, unknown> | undefined)
+          : specRaw && typeof specRaw === "object"
+            ? (specRaw as Record<string, unknown>)
+            : undefined;
+        const priceVal = offers?.price ?? offers?.lowPrice ?? specObj?.price;
+        const curVal = offers?.priceCurrency || specObj?.priceCurrency || defaultCur;
         const parsedPrice = parseLocalizedPrice(String(priceVal ?? ""), String(curVal));
         if (parsedPrice && parsedPrice.amount > 0) {
-          const agg = node.aggregateRating;
+          const agg = node.aggregateRating && typeof node.aggregateRating === "object"
+            ? (node.aggregateRating as Record<string, unknown>)
+            : undefined;
           const rating = agg?.ratingValue ? Number(agg.ratingValue) : null;
           const reviewCount = agg?.reviewCount ? Number(agg.reviewCount) : 0;
+          const brandObj = node.brand && typeof node.brand === "object"
+            ? (node.brand as Record<string, unknown>)
+            : undefined;
+          const rawGtin = String(node.gtin13 || node.gtin || node.ean || "").trim().replace(/[\s-]/g, "");
           return {
             title: String(node.name || raw.ogTitle || "").trim() || null,
             brand:
               typeof node.brand === "string"
                 ? node.brand
-                : node.brand?.name
-                  ? String(node.brand.name)
+                : brandObj?.name
+                  ? String(brandObj.name)
                   : raw.ogBrand,
             rawPrice: parsedPrice.amount,
             rawCurrency: parsedPrice.currency,
             rating: rating !== null && !Number.isNaN(rating) && rating <= 5 ? rating : null,
             reviewCount: !Number.isNaN(reviewCount) ? Math.max(0, Math.round(reviewCount)) : 0,
-            gtinEan: node.gtin13 || node.gtin || node.ean || null,
+            gtinEan: /^(?:\d{8}|\d{12,14})$/.test(rawGtin) ? rawGtin : null,
             method: "json_ld_product",
             confidence: "high",
           };
@@ -393,6 +413,7 @@ export async function scrapeSocialCommerceProducts(params: {
         await page.goto(cand.url, { waitUntil: "domcontentloaded", timeout: 14000 });
         await dismissGdprConsent(page);
         const finalUrl = page.url();
+        const html = await page.content();
         const bodyText = (await page.evaluate(() => document.body?.innerText || "")).slice(
           0,
           5000
@@ -401,7 +422,7 @@ export async function scrapeSocialCommerceProducts(params: {
         const isLoginGated = LOGIN_WALL_PATTERNS.some(
           (re) => re.test(finalUrl) || re.test(bodyText)
         );
-        const isAntiBot = detectAntiBotOrCaptcha(bodyText);
+        const isAntiBot = detectAntiBotOrCaptcha(html);
 
         if (isLoginGated || isAntiBot) {
           // Only fall back to SERP snippet if an explicit verified price is in the snippet

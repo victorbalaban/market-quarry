@@ -47,13 +47,32 @@ export function detectCurrencyFromText(text: string, fallback = "USD"): string {
   if (/ZŁ|\bPLN\b/.test(t)) return "PLN";
   if (/\bCHF\b/.test(t)) return "CHF";
   if (/\bCZK\b|KČ/.test(t)) return "CZK";
-  if (/\bHUF\b|\bFT\b/.test(t)) return "HUF";
+  if (/\bHUF\b/.test(t) || /\d[\d.,]*\s*(?:Ft|FT)\b/.test(text)) return "HUF";
+  if (/\bBGN\b|\bЛВ\.?|\bBGL\b/.test(t)) return "BGN";
+  if (/\bTRY\b|₺|\bTL\b/.test(t)) return "TRY";
+  if (/\bSEK\b/.test(t)) return "SEK";
+  if (/\bDKK\b/.test(t)) return "DKK";
+  if (/\bCAD\b/.test(t)) return "CAD";
+  if (/\bAUD\b/.test(t)) return "AUD";
   if (/\$|\bUSD\b/.test(t)) return "USD";
   return fallback;
 }
 
+const EURO_DOT_THOUSANDS_CURRENCIES = new Set([
+  "RON",
+  "EUR",
+  "PLN",
+  "CHF",
+  "SEK",
+  "CZK",
+  "HUF",
+  "DKK",
+  "BGN",
+  "TRY",
+]);
+
 /**
- * Parses both US ("1,299.99") and European ("1.299,99", "449,99 Lei", "89,90 €") price strings.
+ * Parses both US ("1,299.99") and European ("1.299,99", "449,99 Lei", "89,90 €", "459 60 RON") price strings.
  */
 export function parseLocalizedPrice(
   raw: string | number | null | undefined,
@@ -65,8 +84,20 @@ export function parseLocalizedPrice(
       : null;
   }
   if (!raw) return null;
-  const str = String(raw).replace(/\u00a0/g, " ").trim();
+  const str = String(raw).replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
   const currency = detectCurrencyFromText(str, defaultCurrency);
+
+  // Handle superscript/space-split cents like "459 60 RON" or "1 299 00 RON"
+  const splitDecimalMatch = str.match(
+    /(?:^|[^\d])(\d{1,3}(?:[.\s]\d{3})*|\d+)\s(\d{2})(?=\s*(?:RON|Lei|EUR|€|USD|\$|GBP|£|PLN|zł|CHF|CZK|HUF|BGN|TRY)\b|$)/i
+  );
+  if (splitDecimalMatch) {
+    const intPart = splitDecimalMatch[1].replace(/[.\s]/g, "");
+    const val = Number(`${intPart}.${splitDecimalMatch[2]}`);
+    if (Number.isFinite(val) && val > 0) {
+      return { amount: Math.round(val * 100) / 100, currency };
+    }
+  }
 
   const numMatch = str.match(
     /(\d{1,3}(?:[.,\s]\d{3})+(?!\d)(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/
@@ -93,7 +124,7 @@ export function parseLocalizedPrice(
   } else if (lastDot > -1) {
     const decimals = token.length - lastDot - 1;
     if (decimals === 3 && token.split(".")[0].length >= 1) {
-      if (currency === "RON" || currency === "EUR" || currency === "PLN") {
+      if (EURO_DOT_THOUSANDS_CURRENCIES.has(currency)) {
         token = token.replace(/\./g, "");
       }
     }

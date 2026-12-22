@@ -4,6 +4,7 @@ import { getDailyFxRatesFromEur } from "../src/lib/fx-vat";
 import { ProductItemSchema, type ProductItem, type ProductType } from "../src/lib/schema";
 import { computeMarketAnalytics } from "../src/lib/stats";
 import {
+  buildProductDedupKey,
   detectProductType,
   parseFlagArgs,
   recordRunStage,
@@ -17,9 +18,7 @@ function mergeProducts(primary: unknown[], extra: unknown[]): unknown[] {
   for (const item of [...primary, ...extra]) {
     if (!item || typeof item !== "object") continue;
     const obj = item as { url?: string; title?: string };
-    const key = `${String(obj.url || "").toLowerCase()}|${String(obj.title || "")
-      .toLowerCase()
-      .slice(0, 42)}`;
+    const key = buildProductDedupKey(String(obj.url || ""), String(obj.title || ""));
     if (!seen.has(key)) {
       seen.add(key);
       merged.push(item);

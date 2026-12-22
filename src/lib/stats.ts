@@ -34,31 +34,41 @@ export function quantile(sorted: number[], q: number): number {
 
 export function buildPriceHistogram(prices: number[], binCount = 6): PriceHistogramBin[] {
   if (prices.length === 0) return [];
-  const min = Math.min(...prices);
-  const max = Math.max(...prices);
+  const sorted = [...prices].sort((a, b) => a - b);
+  const min = sorted[0];
+  const max = sorted[sorted.length - 1];
   if (min === max) {
     return [
       {
         label: `$${Math.round(min)}`,
         minPrice: round2(min),
         maxPrice: round2(max),
-        count: prices.length,
+        count: sorted.length,
         sharePercent: 100,
       },
     ];
   }
 
-  const rawStep = (max - min) / binCount;
+  // Clamp extreme luxury outliers when sample >= 8 so core market distribution stays readable.
+  const p75 = quantile(sorted, 0.75);
+  const p95 = quantile(sorted, 0.95);
+  const iqr = Math.max(0, p75 - quantile(sorted, 0.25));
+  const upperFence = Math.max(p95, p75 + iqr * 3);
+  const shouldClampOutliers = sorted.length >= 8 && p75 > 0 && max > upperFence * 1.6 && max > p75 * 4;
+
+  const effectiveMax = shouldClampOutliers ? Math.ceil(upperFence / 5) * 5 : max;
+  const coreBinCount = shouldClampOutliers ? Math.max(3, binCount - 1) : binCount;
+  const rawStep = (effectiveMax - min) / coreBinCount;
   const step = Math.max(1, Math.ceil(rawStep / 5) * 5);
   const start = Math.floor(min / 5) * 5;
   const bins: PriceHistogramBin[] = [];
 
-  for (let i = 0; i < binCount; i++) {
+  for (let i = 0; i < coreBinCount; i++) {
     const binMin = start + i * step;
     const binMax = binMin + step;
-    const isLast = i === binCount - 1;
-    const count = prices.filter((p) =>
-      isLast ? p >= binMin : p >= binMin && p < binMax
+    const isLastCore = i === coreBinCount - 1;
+    const count = sorted.filter((p) =>
+      !shouldClampOutliers && isLastCore ? p >= binMin : p >= binMin && p < binMax
     ).length;
 
     bins.push({
@@ -66,12 +76,62 @@ export function buildPriceHistogram(prices: number[], binCount = 6): PriceHistog
       minPrice: binMin,
       maxPrice: binMax,
       count,
-      sharePercent: round2((count / prices.length) * 100),
+      sharePercent: round2((count / sorted.length) * 100),
+    });
+  }
+
+  if (shouldClampOutliers) {
+    const overflowStart = start + coreBinCount * step;
+    const overflowCount = sorted.filter((p) => p >= overflowStart).length;
+    bins.push({
+      label: `$${overflowStart}+`,
+      minPrice: overflowStart,
+      maxPrice: round2(max),
+      count: overflowCount,
+      sharePercent: round2((overflowCount / sorted.length) * 100),
     });
   }
 
   return bins;
 }
+
+const GENERIC_PLACEHOLDER_BRANDS = new Set([
+  "",
+  "unknown",
+  "unbranded",
+  "generic",
+  "marketplace",
+  "etsy seller",
+  "ro retailer",
+  "eu retailer",
+  "amazon",
+  "ebay",
+  "lampa",
+  "lamp",
+  "modern",
+  "white",
+  "black",
+  "rgb",
+  "led",
+  "set",
+  "cordless",
+  "reading",
+  "portable",
+  "mini",
+  "smart",
+  "wooden",
+  "wood",
+]);
+
+function isMeaningfulBrand(brand: string): boolean {
+  const clean = brand.trim().toLowerCase();
+  if (clean.length < 2) return false;
+  if (GENERIC_PLACEHOLDER_BRANDS.has(clean)) return false;
+  if (/^\d/.test(clean)) return false;
+  return true;
+}
+
+const VALID_GTIN_RE = /^(?:\d{8}|\d{12,14})$/;
 
 function getNormalizedProductEur(p: ProductItem, fxRates: Record<string, number>) {
   if (p.netPriceEur !== undefined && p.grossPriceEur !== undefined) {
@@ -144,9 +204,12 @@ export function computeMarketAnalytics(
     : 0;
 
   const brandWeights = new Map<string, number>();
-  const weightSum = totalReviews > 0 ? totalReviews : products.length;
-  for (const p of products) {
-    const w = totalReviews > 0 ? Math.max(1, p.reviewCount) : 1;
+  const identifiableBrandProducts = products.filter((p) => isMeaningfulBrand(p.brand));
+  const brandPool = identifiableBrandProducts.length >= 3 ? identifiableBrandProducts : products;
+  const poolReviews = brandPool.reduce((acc, p) => acc + p.reviewCount, 0);
+  const weightSum = poolReviews > 0 ? poolReviews : brandPool.length;
+  for (const p of brandPool) {
+    const w = poolReviews > 0 ? Math.max(1, p.reviewCount) : 1;
     const key = p.brand.trim().toLowerCase();
     brandWeights.set(key, (brandWeights.get(key) ?? 0) + w);
   }
@@ -163,7 +226,11 @@ export function computeMarketAnalytics(
     shares.slice(0, 3).reduce((acc, s) => acc + s, 0)
   );
 
-  const reviewBarrier = Math.min(100, (medianReviewCount / 1500) * 100);
+  // Use rated-cohort review depth when >50% of listings are unrated DTC/comparators
+  const ratedReviewCounts = rated.map((p) => p.reviewCount).sort((a, b) => a - b);
+  const effectiveReviewDepth =
+    medianReviewCount > 0 ? medianReviewCount : quantile(ratedReviewCounts, 0.5);
+  const reviewBarrier = Math.min(100, (effectiveReviewDepth / 1500) * 100);
   const concentrationNorm = Math.min(100, (hhiConcentration / 3500) * 100);
   const velocityNorm = Math.min(100, (avgReviewVelocityMonthly / 120) * 100);
   const saturationScore = Math.round(
@@ -273,11 +340,11 @@ export function computeMarketAnalytics(
         )
       : null;
 
-  // EAN / GTIN deduplicated SKU spread
+  // EAN / GTIN deduplicated SKU spread (strictly numeric GTIN-8/12/13/14; excludes merchant SKUs)
   const byEan = new Map<string, typeof enrichedEur>();
   for (const item of enrichedEur) {
-    const ean = item.product.gtinEan?.trim();
-    if (!ean) continue;
+    const ean = item.product.gtinEan?.trim().replace(/[\s-]/g, "");
+    if (!ean || !VALID_GTIN_RE.test(ean)) continue;
     const arr = byEan.get(ean) ?? [];
     arr.push(item);
     byEan.set(ean, arr);
@@ -302,8 +369,9 @@ export function computeMarketAnalytics(
     });
   }
 
-  // Cross-Region Arbitrage / Opportunity Score
-  const sortedRegionsByNet = [...regionalBreakdown].sort(
+  // Cross-Region Arbitrage / Opportunity Score (requires >= 3 listings per region)
+  const eligibleRegions = regionalBreakdown.filter((r) => r.listingCount >= 3);
+  const sortedRegionsByNet = [...eligibleRegions].sort(
     (a, b) => a.medianNetEur - b.medianNetEur
   );
   const lowestReg = sortedRegionsByNet[0] ?? null;
@@ -317,6 +385,30 @@ export function computeMarketAnalytics(
       ? round2((netSpreadEur / lowestReg.medianNetEur) * 100)
       : 0;
 
+  // Check marketplace-only parity to warn when channel mix skews the cross-region spread
+  const mpByRegion = regionList
+    .map((regionCode) => {
+      const grp = enrichedEur
+        .filter(
+          (e) =>
+            e.product.regionCode === regionCode &&
+            e.product.channelType === "marketplace"
+        )
+        .map((e) => e.netPriceEur)
+        .sort((a, b) => a - b);
+      if (grp.length < 2) return null;
+      return { regionCode, count: grp.length, medianNetEur: round2(quantile(grp, 0.5)) };
+    })
+    .filter((r): r is { regionCode: RegionCode; count: number; medianNetEur: number } => r !== null);
+
+  const channelMixSkewed =
+    lowestReg !== null &&
+    highestReg !== null &&
+    Math.abs(
+      lowestReg.dtcCount / Math.max(1, lowestReg.listingCount) -
+        highestReg.dtcCount / Math.max(1, highestReg.listingCount)
+    ) >= 0.35;
+
   const roStat = regionalBreakdown.find((r) => r.regionCode === "RO");
   const usStat = regionalBreakdown.find((r) => r.regionCode === "US");
   const euStat = regionalBreakdown.find((r) => r.regionCode === "EU");
@@ -329,25 +421,39 @@ export function computeMarketAnalytics(
       : 0;
   const dtcGapBonus =
     dtcPremiumPercent !== null && dtcPremiumPercent > 5 ? 12 : 4;
-  const opportunityScore = Math.min(
-    100,
-    Math.round(Math.min(70, spreadPercent * 1.4) + supplyGapBonus + dtcGapBonus)
-  );
+  const opportunityScore =
+    eligibleRegions.length >= 2
+      ? Math.min(
+          100,
+          Math.round(Math.min(70, spreadPercent * 1.4) + supplyGapBonus + dtcGapBonus)
+        )
+      : 0;
 
   const sourceUrls = Array.from(new Set(products.map((p) => p.url))).slice(0, 12);
   const headline =
     lowestReg && highestReg && lowestReg.regionCode !== highestReg.regionCode
       ? `${highestReg.regionCode} trades +${spreadPercent.toFixed(1)}% above ${lowestReg.regionCode} (Net Ex-VAT)`
-      : `Single-region cohort (${lowestReg?.regionCode ?? "US"}) median €${medianNetEur.toFixed(2)} Net`;
+      : `Insufficient multi-region sample (need n>=3 in 2+ regions); median €${medianNetEur.toFixed(2)} Net`;
+
+  const mpParityNote =
+    mpByRegion.length >= 2
+      ? ` Marketplace-only medians: ${mpByRegion
+          .map((m) => `${m.regionCode} €${m.medianNetEur.toFixed(2)} (n=${m.count})`)
+          .join(" vs ")}.`
+      : "";
 
   const crossRegionSummary =
     lowestReg && highestReg && lowestReg.regionCode !== highestReg.regionCode
-      ? `Net Ex-VAT median spans €${lowestReg.medianNetEur.toFixed(2)} (${lowestReg.regionCode}, n=${lowestReg.listingCount}) to €${highestReg.medianNetEur.toFixed(2)} (${highestReg.regionCode}, n=${highestReg.listingCount}). ${
+      ? `Net Ex-VAT median spans €${lowestReg.medianNetEur.toFixed(2)} (${lowestReg.regionCode}, n=${lowestReg.listingCount}) to €${highestReg.medianNetEur.toFixed(2)} (${highestReg.regionCode}, n=${highestReg.listingCount}).${
           dtcPremiumPercent !== null
-            ? `Independent DTC stores price ${dtcPremiumPercent >= 0 ? "+" : ""}${dtcPremiumPercent.toFixed(1)}% vs. marketplaces.`
+            ? ` Independent DTC stores price ${dtcPremiumPercent >= 0 ? "+" : ""}${dtcPremiumPercent.toFixed(1)}% vs. marketplaces.`
+            : ""
+        }${mpParityNote}${
+          channelMixSkewed
+            ? " Note: channel mix differs materially across regions (DTC vs marketplace share)."
             : ""
         }`
-      : `Cross-region comparison activates once listings span 2+ regions (RO, EU, US).`;
+      : `Cross-region comparison activates once 2+ regions have at least 3 listings each.`;
 
   // Transparent revenue band estimation
   const lowMult = productType === "physical" ? 35 : 50;
@@ -434,9 +540,8 @@ export function computeMarketAnalytics(
       sourceUrls,
       quotes: [],
       formula:
-        "0.45 * min(100, medianReviews/1500*100) + 0.30 * min(100, HHI/3500*100) + 0.25 * min(100, avgVelocity/120*100)",
-      methodology:
-        "Composite index combining review moat depth, brand Herfindahl-Hirschman Index (HHI) weighted by review volume, and monthly review velocity.",
+        "0.45 * min(100, effectiveReviewDepth/1500*100) + 0.30 * min(100, HHI/3500*100) + 0.25 * min(100, avgVelocity/120*100)",
+      methodology: `Composite index combining rated-cohort review depth (falls back to rated median when unrated DTC/comparators push global median to 0), brand HHI over ${brandPool.length} identifiable-brand listings (excludes placeholder words like 'Lampa'/'Modern'/'RGB'), and capped monthly review velocity.`,
       sampleSize: products.length,
     },
     fxRatesEur: fxRates,
@@ -464,7 +569,7 @@ export function computeMarketAnalytics(
       summary: crossRegionSummary,
       provenance: {
         dataType: "estimated",
-        confidence: regionalBreakdown.length >= 2 ? "medium" : "low",
+        confidence: eligibleRegions.length >= 2 && !channelMixSkewed ? "medium" : "low",
         sourceUrls,
         quotes: [],
         formula:

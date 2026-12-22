@@ -1,6 +1,8 @@
 import type { Page } from "playwright";
 import {
+  getDefaultCurrencyForCountry,
   inferCountryAndRegionFromUrlOrPlatform,
+  isSupportedCurrency,
   normalizePriceWithVat,
 } from "../../src/lib/fx-vat";
 import type {
@@ -11,7 +13,13 @@ import type {
 } from "../../src/lib/schema";
 import { parseLocalizedPrice, type FxTable } from "./currency";
 import { dismissGdprConsent } from "./gdpr-dismiss";
-import { detectAntiBotOrCaptcha, safeFetchText, slugifyQuery } from "./run-utils";
+import {
+  canonicalizeProductUrl,
+  detectAntiBotOrCaptcha,
+  searchWebIndexWithFallback,
+  slugifyQuery,
+} from "./run-utils";
+import { isRelevantToQuery } from "./serp-discovery";
 
 export interface SourceDiagnostic {
   source: string;
@@ -25,8 +33,26 @@ export interface SourceDiagnostic {
 function parseCountInt(raw: string | number | null | undefined): number {
   if (typeof raw === "number") return Math.max(0, Math.round(raw));
   if (!raw) return 0;
-  const match = String(raw).replace(/[.,\s]/g, "").match(/(\d+)/);
-  return match ? Number(match[1]) : 0;
+  const str = String(raw).replace(/\u00a0/g, " ").trim();
+  // Prefer parenthesized counts like "4.8 (15)" or explicit K/M suffix like "1.2K"
+  const paren = str.match(/\((\d+(?:[.,]\d+)?)\s*([KMB])?\)/i);
+  if (paren) {
+    const val = Number(paren[1].replace(/,/g, ""));
+    const mult = paren[2] ? ({ K: 1000, M: 1_000_000, B: 1_000_000_000 }[paren[2].toUpperCase()] ?? 1) : 1;
+    if (Number.isFinite(val)) return Math.max(0, Math.round(val * mult));
+  }
+  // Strip rating prefixes like "4.8 out of 5 stars" / "4,8 din 5"
+  const stripped = str.replace(/[0-5][.,]\d\s*(?:out of|din|von|sur|\/)\s*5(?:\s*(?:stars|stele|sternen))?/gi, " ");
+  const km = stripped.match(/(\d+(?:[.,]\d+)?)\s*([KMB])\b/i);
+  if (km) {
+    const val = Number(km[1].replace(",", "."));
+    const mult = { K: 1000, M: 1_000_000, B: 1_000_000_000 }[km[2].toUpperCase()] ?? 1;
+    if (Number.isFinite(val)) return Math.max(0, Math.round(val * mult));
+  }
+  const intMatch = stripped.match(/(\d{1,3}(?:[.,\s]\d{3})+|\d+)/);
+  if (!intMatch) return 0;
+  const num = Number(intMatch[1].replace(/[.,\s]/g, ""));
+  return Number.isFinite(num) ? Math.max(0, Math.round(num)) : 0;
 }
 
 function parseRating(raw: string | number | null | undefined): number | null {
@@ -34,10 +60,67 @@ function parseRating(raw: string | number | null | undefined): number | null {
     return raw >= 0 && raw <= 5 ? Math.round(raw * 10) / 10 : null;
   }
   if (!raw) return null;
-  const match = String(raw).replace(",", ".").match(/([0-4]\.\d|5\.0|[1-5])/);
+  const str = String(raw).replace(",", ".");
+  const explicit = str.match(/([0-4]\.\d|5\.0|[1-5](?:\.0)?)\s*(?:out of|din|von|sur|\/)\s*5/i);
+  const match = explicit ?? str.match(/\b([0-4]\.\d|5\.0)\b/) ?? str.match(/^([1-5])$/);
   if (!match) return null;
   const val = Number(match[1]);
   return val >= 0 && val <= 5 ? val : null;
+}
+
+const GENERIC_TITLE_FIRST_WORDS = new Set([
+  "lampa",
+  "lamp",
+  "lampi",
+  "lampadar",
+  "veioza",
+  "lustra",
+  "aplica",
+  "pendul",
+  "plafoniera",
+  "candelabru",
+  "set",
+  "mini",
+  "smart",
+  "led",
+  "rgb",
+  "usb",
+  "modern",
+  "vintage",
+  "retro",
+  "classic",
+  "rustic",
+  "wooden",
+  "wood",
+  "cordless",
+  "portable",
+  "reading",
+  "white",
+  "black",
+  "warm",
+  "new",
+  "table",
+  "floor",
+  "wall",
+  "desk",
+  "bedside",
+  "corner",
+]);
+
+function extractCleanBrand(explicitBrand: string | undefined | null, title: string, fallback: string): string {
+  const cleanedExplicit = (explicitBrand || "").trim();
+  if (cleanedExplicit.length >= 2 && !/^\d/.test(cleanedExplicit)) {
+    return cleanedExplicit.slice(0, 80);
+  }
+  const firstToken = title.trim().split(/\s+/)[0]?.replace(/[^a-zA-Z0-9\u00C0-\u024F-]/g, "") || "";
+  if (
+    firstToken.length >= 3 &&
+    !/^\d/.test(firstToken) &&
+    !GENERIC_TITLE_FIRST_WORDS.has(firstToken.toLowerCase())
+  ) {
+    return firstToken.slice(0, 80);
+  }
+  return fallback;
 }
 
 export function makeProductItem(params: {
@@ -72,6 +155,8 @@ export function makeProductItem(params: {
   });
 
   const slug = slugifyQuery(params.title).slice(0, 22);
+  const canonicalUrl = canonicalizeProductUrl(params.url);
+  const expectedCur = getDefaultCurrencyForCountry(countryCode);
   const specs: string[] = [];
   if (params.rawCurrency.toUpperCase() !== "USD") {
     specs.push(`Native: ${params.rawPrice.toFixed(2)} ${params.rawCurrency.toUpperCase()}`);
@@ -79,13 +164,16 @@ export function makeProductItem(params: {
   if (norm.vatIncluded && norm.vatRate > 0) {
     specs.push(`VAT ${Math.round(norm.vatRate * 100)}% incl.`);
   }
+  if (params.rawCurrency.toUpperCase() !== expectedCur) {
+    specs.push(`Geo-FX (${params.rawCurrency.toUpperCase()} on ${countryCode} store)`);
+  }
 
   return {
     id: `prod_${params.idPrefix}_${slug}_${params.index}`,
     title: params.title.slice(0, 160),
-    brand: params.brand || "Marketplace",
+    brand: extractCleanBrand(params.brand, params.title, "Unbranded"),
     platform: params.platform,
-    url: params.url,
+    url: canonicalUrl,
     price: norm.priceUsd,
     currency: "USD",
     nativePrice:
@@ -110,18 +198,32 @@ export function makeProductItem(params: {
     rating: params.rating,
     reviewCount: params.reviewCount,
     reviewVelocityMonthly:
-      params.reviewCount > 0 ? Math.max(1, Math.round(params.reviewCount / 24)) : null,
+      params.reviewCount > 0
+        ? Math.min(120, Math.max(1, Math.round(params.reviewCount / 36)))
+        : null,
     pricingModel: "one_time",
     fulfillmentOrDelivery: params.fulfillment,
     specs,
     dataType: "verified",
-    confidence: params.confidence ?? (params.rating !== null ? "high" : "medium"),
+    confidence:
+      params.confidence ??
+      (params.rawCurrency.toUpperCase() !== expectedCur
+        ? "medium"
+        : params.rating !== null
+          ? "high"
+          : "medium"),
     provenance: {
       dataType: "verified",
-      confidence: params.confidence ?? (params.rating !== null ? "high" : "medium"),
-      sourceUrls: [params.url],
+      confidence:
+        params.confidence ??
+        (params.rawCurrency.toUpperCase() !== expectedCur
+          ? "medium"
+          : params.rating !== null
+            ? "high"
+            : "medium"),
+      sourceUrls: [canonicalUrl],
       quotes: [],
-      methodology: `${params.methodology} FX=${params.fx.source} (${params.fx.fetchedAt}).`,
+      methodology: `${params.methodology} FX=${params.fx.source} (${params.fx.fetchedAt}). Velocity assumes capped 36-mo baseline.`,
       sampleSize: 1,
     },
     scrapedAt: params.nowIso,
@@ -152,8 +254,13 @@ async function fallbackMarketplaceSearchProxy(params: {
     searchQ
   )}&kl=${params.kl}`;
 
-  const res = await safeFetchText(ddgUrl, 10000);
-  if (!res.ok) {
+  const searchRes = await searchWebIndexWithFallback({
+    query: searchQ,
+    kl: params.kl,
+    maxResults: 10,
+    timeoutMs: 10000,
+  });
+  if (!searchRes.ok) {
     return {
       items: [],
       diagnostic: {
@@ -162,41 +269,33 @@ async function fallbackMarketplaceSearchProxy(params: {
         url: ddgUrl,
         status: "blocked",
         extractedCount: 0,
-        note: `${params.reason}; search fallback also blocked (${res.blockedReason || "error"}).`,
+        note: `${params.reason}; search fallback also blocked (${searchRes.blockedReason || "error"}).`,
       },
     };
   }
 
   const items: ProductItem[] = [];
-  const regex =
-    /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>)?/g;
-  let m: RegExpExecArray | null;
   let idx = 0;
-  while ((m = regex.exec(res.text)) !== null && items.length < 6) {
-    let href = m[1];
-    if (href.includes("uddg=")) {
-      const u = href.match(/uddg=([^&]+)/);
-      if (u) href = decodeURIComponent(u[1]);
-    }
-    if (!href.includes(params.siteDomain)) continue;
-    const title = m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    const snippet = (m[3] || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    const tokenMatch = `${title} ${snippet}`.match(
+  for (const hit of searchRes.results) {
+    if (items.length >= 6) break;
+    if (!hit.url.includes(params.siteDomain)) continue;
+    if (!isRelevantToQuery(params.query, hit.title, hit.url, hit.snippet)) continue;
+    const tokenMatch = `${hit.title} ${hit.snippet}`.match(
       /((?:\$|€|£)\s*\d+(?:[.,]\d{1,2})?|\d{2,5}(?:[.,]\d{1,2})?\s*(?:RON|Lei|EUR|€|USD|PLN|zł|GBP|£))/i
     );
     if (!tokenMatch) continue;
     const parsed = parseLocalizedPrice(tokenMatch[1], params.defaultCurrency);
-    if (!parsed) continue;
+    if (!parsed || !isSupportedCurrency(parsed.currency, params.fx.ratesFromEur)) continue;
 
     items.push(
       makeProductItem({
         idPrefix: `${params.idPrefix}fb`,
         index: idx++,
-        title,
-        brand: title.split(/\s+/)[0] || params.siteDomain,
+        title: hit.title,
+        brand: "",
         platform: params.platform,
         channelType: params.channelType,
-        url: href.split("?")[0],
+        url: hit.url,
         rawPrice: parsed.amount,
         rawCurrency: parsed.currency,
         regionCode: params.regionCode,
@@ -204,7 +303,7 @@ async function fallbackMarketplaceSearchProxy(params: {
         rating: null,
         reviewCount: 0,
         fulfillment: `${params.fulfillment} (Search Snippet Fallback)`,
-        methodology: `Direct marketplace gated (${params.reason}); extracted price from public search snippet.`,
+        methodology: `Direct marketplace gated (${params.reason}); extracted price from ${searchRes.engine} snippet.`,
         fx: params.fx,
         nowIso: params.nowIso,
         confidence: "low",
@@ -220,7 +319,7 @@ async function fallbackMarketplaceSearchProxy(params: {
       url: ddgUrl,
       status: items.length > 0 ? "fallback" : "blocked",
       extractedCount: items.length,
-      note: `${params.reason}; used search snippet fallback`,
+      note: `${params.reason}; used ${searchRes.engine} fallback`,
     },
   };
 }
@@ -241,7 +340,7 @@ export async function scrapeAmazonAdapter(
   fx: FxTable,
   nowIso: string
 ): Promise<{ items: ProductItem[]; diagnostic: SourceDiagnostic }> {
-  const url = `https://www.${opts.domain}/s?k=${encodeURIComponent(query)}`;
+  const url = `https://www.${opts.domain}/s?k=${encodeURIComponent(query)}&currency=${encodeURIComponent(opts.defaultCurrency)}`;
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 16000 });
     await dismissGdprConsent(page);
@@ -305,17 +404,24 @@ export async function scrapeAmazonAdapter(
     });
 
     const items: ProductItem[] = [];
+    let filteredIrrelevant = 0;
+    let geoFxCount = 0;
     for (let i = 0; i < rawCards.length; i++) {
       const c = rawCards[i];
       if (!c.title || !c.asin) continue;
+      if (!isRelevantToQuery(query, c.title, "", c.brandText)) {
+        filteredIrrelevant++;
+        continue;
+      }
       const parsedPrice = parseLocalizedPrice(c.priceWhole, opts.defaultCurrency);
-      if (!parsedPrice) continue;
+      if (!parsedPrice || !isSupportedCurrency(parsedPrice.currency, fx.ratesFromEur)) continue;
+      if (parsedPrice.currency.toUpperCase() !== opts.defaultCurrency) geoFxCount++;
       items.push(
         makeProductItem({
           idPrefix: opts.idPrefix,
           index: i,
           title: c.title,
-          brand: c.brandText || c.title.split(/\s+/)[0] || "Amazon",
+          brand: c.brandText,
           platform: opts.platform,
           channelType: "marketplace",
           url: `https://www.${opts.domain}/dp/${c.asin}`,
@@ -333,6 +439,28 @@ export async function scrapeAmazonAdapter(
       );
     }
 
+    if (items.length === 0 && filteredIrrelevant === 0) {
+      return fallbackMarketplaceSearchProxy({
+        siteDomain: opts.domain,
+        platform: opts.platform,
+        channelType: "marketplace",
+        regionCode: opts.regionCode,
+        countryCode: opts.countryCode,
+        defaultCurrency: opts.defaultCurrency,
+        kl: opts.kl,
+        query,
+        fx,
+        nowIso,
+        idPrefix: opts.idPrefix,
+        fulfillment: opts.fulfillment,
+        reason: "empty_dom",
+      });
+    }
+
+    const notes: string[] = [];
+    if (filteredIrrelevant > 0) notes.push(`filteredIrrelevant=${filteredIrrelevant}`);
+    if (geoFxCount > 0) notes.push(`geoCurrencyMismatch=${geoFxCount}`);
+
     return {
       items,
       diagnostic: {
@@ -341,6 +469,7 @@ export async function scrapeAmazonAdapter(
         url,
         status: items.length > 0 ? "ok" : "empty",
         extractedCount: items.length,
+        ...(notes.length > 0 ? { note: notes.join("; ") } : {}),
       },
     };
   } catch (err) {
@@ -414,17 +543,22 @@ export async function scrapeEmagAdapter(
     });
 
     const items: ProductItem[] = [];
+    let filteredIrrelevant = 0;
     for (let i = 0; i < rawCards.length; i++) {
       const c = rawCards[i];
       if (!c.title || !c.href.startsWith("http")) continue;
+      if (!isRelevantToQuery(query, c.title, c.href, "")) {
+        filteredIrrelevant++;
+        continue;
+      }
       const parsed = parseLocalizedPrice(c.priceStr, "RON");
-      if (!parsed) continue;
+      if (!parsed || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
           idPrefix: "emag",
           index: i,
           title: c.title,
-          brand: c.title.split(/\s+/)[0] || "eMAG",
+          brand: "",
           platform: "emag",
           channelType: "marketplace",
           url: c.href.split("?")[0],
@@ -450,6 +584,7 @@ export async function scrapeEmagAdapter(
         url,
         status: items.length > 0 ? "ok" : "empty",
         extractedCount: items.length,
+        ...(filteredIrrelevant > 0 ? { note: `filteredIrrelevant=${filteredIrrelevant}` } : {}),
       },
     };
   } catch (err) {
@@ -515,17 +650,22 @@ export async function scrapeCompariRoAdapter(
     });
 
     const items: ProductItem[] = [];
+    let filteredIrrelevant = 0;
     for (let i = 0; i < rawCards.length; i++) {
       const c = rawCards[i];
       if (!c.title || !c.href.startsWith("http")) continue;
+      if (!isRelevantToQuery(query, c.title, c.href, "")) {
+        filteredIrrelevant++;
+        continue;
+      }
       const parsed = parseLocalizedPrice(c.priceStr, "RON");
-      if (!parsed) continue;
+      if (!parsed || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
           idPrefix: "compari",
           index: i,
           title: c.title,
-          brand: c.title.split(/\s+/)[0] || "RO Retailer",
+          brand: "",
           platform: "compari_ro",
           channelType: "price_comparator",
           url: c.href,
@@ -553,6 +693,7 @@ export async function scrapeCompariRoAdapter(
         url,
         status: items.length > 0 ? "ok" : "empty",
         extractedCount: items.length,
+        ...(filteredIrrelevant > 0 ? { note: `filteredIrrelevant=${filteredIrrelevant}` } : {}),
       },
     };
   } catch (err) {
@@ -607,9 +748,11 @@ export async function scrapeAltexRoAdapter(
         const linkEl = el.querySelector("a.Product-name, h2 a, a[href*='/cpd/']") as HTMLAnchorElement | null;
         const title = linkEl?.textContent?.trim() || "";
         const href = linkEl?.href || "";
-        const priceStr =
-          el.querySelector(".Price-int, .Price-current, [class*='Price']")?.textContent?.trim() ||
-          "";
+        const priceInt = el.querySelector(".Price-int")?.textContent?.replace(/[^\d]/g, "") || "";
+        const priceDec = el.querySelector(".Price-dec")?.textContent?.replace(/[^\d]/g, "") || "";
+        const priceStr = priceInt
+          ? `${priceInt}${priceDec ? `,${priceDec}` : ""} RON`
+          : el.querySelector(".Price-current, [class*='Price']")?.textContent?.trim() || "";
         return { title, href, priceStr };
       });
     });
@@ -618,14 +761,15 @@ export async function scrapeAltexRoAdapter(
     for (let i = 0; i < rawCards.length; i++) {
       const c = rawCards[i];
       if (!c.title || !c.href.startsWith("http")) continue;
+      if (!isRelevantToQuery(query, c.title, c.href, "")) continue;
       const parsed = parseLocalizedPrice(c.priceStr, "RON");
-      if (!parsed) continue;
+      if (!parsed || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
           idPrefix: "altex",
           index: i,
           title: c.title,
-          brand: c.title.split(/\s+/)[0] || "Altex",
+          brand: "",
           platform: "altex",
           channelType: "marketplace",
           url: c.href.split("?")[0],
@@ -741,14 +885,15 @@ export async function scrapeTrendyolRoAdapter(
     for (let i = 0; i < rawCards.length; i++) {
       const c = rawCards[i];
       if (!c.title || !c.href.startsWith("http")) continue;
+      if (!isRelevantToQuery(query, c.title, c.href, c.brand)) continue;
       const parsed = parseLocalizedPrice(c.priceStr, "RON");
-      if (!parsed) continue;
+      if (!parsed || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
           idPrefix: "trendyol",
           index: i,
           title: c.title,
-          brand: c.brand || "Trendyol",
+          brand: c.brand,
           platform: "trendyol",
           channelType: "marketplace",
           url: c.href.split("?")[0],
@@ -874,14 +1019,15 @@ export async function scrapeEtsyAdapter(
     for (let i = 0; i < rawCards.length; i++) {
       const c = rawCards[i];
       if (!c.title || !c.href.includes("/listing/")) continue;
+      if (!isRelevantToQuery(query, c.title, c.href, "")) continue;
       const parsed = parseLocalizedPrice(c.priceStr, opts.defaultCurrency);
-      if (!parsed) continue;
+      if (!parsed || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
           idPrefix: `etsy_${opts.regionCode.toLowerCase()}`,
           index: i,
           title: c.title,
-          brand: "Etsy Seller",
+          brand: "",
           platform: "etsy",
           channelType: "marketplace",
           url: c.href.split("?")[0],
@@ -1003,14 +1149,15 @@ export async function scrapeIdealoDeAdapter(
     for (let i = 0; i < rawCards.length; i++) {
       const c = rawCards[i];
       if (!c.title || !c.href.startsWith("http")) continue;
+      if (!isRelevantToQuery(query, c.title, c.href, "")) continue;
       const parsed = parseLocalizedPrice(c.priceStr, "EUR");
-      if (!parsed) continue;
+      if (!parsed || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
           idPrefix: "idealo",
           index: i,
           title: c.title,
-          brand: c.title.split(/\s+/)[0] || "EU Retailer",
+          brand: "",
           platform: "idealo",
           channelType: "price_comparator",
           url: c.href,
@@ -1028,13 +1175,31 @@ export async function scrapeIdealoDeAdapter(
       );
     }
 
+    if (items.length === 0) {
+      return fallbackMarketplaceSearchProxy({
+        siteDomain: "idealo.de",
+        platform: "idealo",
+        channelType: "price_comparator",
+        regionCode: "EU",
+        countryCode: "DE",
+        defaultCurrency: "EUR",
+        kl: "de-de",
+        query,
+        fx,
+        nowIso,
+        idPrefix: "idealo",
+        fulfillment: "Idealo.de Comparator",
+        reason: "empty_dom",
+      });
+    }
+
     return {
       items,
       diagnostic: {
         source: "idealo.de",
         regionCode: "EU",
         url,
-        status: items.length > 0 ? "ok" : "empty",
+        status: "ok",
         extractedCount: items.length,
       },
     };
@@ -1117,14 +1282,15 @@ export async function scrapeEbayAdapter(
       if (!c.title || /shop on ebay/i.test(c.title) || !c.href.startsWith("http")) {
         continue;
       }
+      if (!isRelevantToQuery(query, c.title, c.href, "")) continue;
       const parsed = parseLocalizedPrice(c.priceText, opts.defaultCurrency);
-      if (!parsed || parsed.amount < 3) continue;
+      if (!parsed || parsed.amount < 3 || !isSupportedCurrency(parsed.currency, fx.ratesFromEur)) continue;
       items.push(
         makeProductItem({
           idPrefix: `ebay_${opts.countryCode.toLowerCase()}`,
           index: i,
           title: c.title.replace(/^New Listing\s*/i, ""),
-          brand: c.title.split(/\s+/)[0] || "eBay",
+          brand: "",
           platform: "ebay",
           channelType: "marketplace",
           url: c.href.split("?")[0],
@@ -1142,13 +1308,31 @@ export async function scrapeEbayAdapter(
       );
     }
 
+    if (items.length === 0) {
+      return fallbackMarketplaceSearchProxy({
+        siteDomain: opts.domain,
+        platform: "ebay",
+        channelType: "marketplace",
+        regionCode: opts.regionCode,
+        countryCode: opts.countryCode,
+        defaultCurrency: opts.defaultCurrency,
+        kl: opts.kl,
+        query,
+        fx,
+        nowIso,
+        idPrefix: `ebay_${opts.countryCode.toLowerCase()}`,
+        fulfillment: `${opts.domain} Buy-It-Now`,
+        reason: "empty_dom",
+      });
+    }
+
     return {
       items,
       diagnostic: {
         source: opts.domain,
         regionCode: opts.regionCode,
         url,
-        status: items.length > 0 ? "ok" : "empty",
+        status: "ok",
         extractedCount: items.length,
       },
     };
@@ -1226,26 +1410,59 @@ export async function scrapeBolAndAllegroAndWalmartProxy(
     for (const block of jsonLdBlocks) {
       try {
         const parsed = JSON.parse(block);
-        const list = parsed?.itemListElement ?? (Array.isArray(parsed) ? parsed : []);
-        if (!Array.isArray(list)) continue;
-        for (let i = 0; i < Math.min(8, list.length); i++) {
-          const entry = list[i]?.item || list[i];
-          const offers = Array.isArray(entry?.offers) ? entry.offers[0] : entry?.offers;
+        // Flatten @graph and itemListElement recursively
+        const queue: unknown[] = Array.isArray(parsed) ? [...parsed] : [parsed];
+        const nodes: Record<string, unknown>[] = [];
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          if (!cur || typeof cur !== "object") continue;
+          const obj = cur as Record<string, unknown>;
+          if (Array.isArray(obj["@graph"])) queue.push(...obj["@graph"]);
+          if (Array.isArray(obj.itemListElement)) {
+            for (const el of obj.itemListElement) {
+              if (el && typeof el === "object") {
+                const eObj = el as Record<string, unknown>;
+                queue.push(eObj.item ?? eObj);
+              }
+            }
+          }
+          nodes.push(obj);
+        }
+        for (const entry of nodes) {
+          if (items.length >= 8) break;
+          const typeStr = String(entry["@type"] || "").toLowerCase();
+          if (!typeStr.includes("product")) continue;
+          const offersRaw = Array.isArray(entry.offers) ? entry.offers[0] : entry.offers;
+          const offers = offersRaw && typeof offersRaw === "object" ? (offersRaw as Record<string, unknown>) : undefined;
+          const specRaw = offers?.priceSpecification;
+          const specObj = Array.isArray(specRaw)
+            ? (specRaw[0] as Record<string, unknown> | undefined)
+            : specRaw && typeof specRaw === "object"
+              ? (specRaw as Record<string, unknown>)
+              : undefined;
           const p = parseLocalizedPrice(
-            offers?.price ?? offers?.lowPrice,
-            offers?.priceCurrency || opts.defaultCurrency
+            (offers?.price ?? offers?.lowPrice ?? specObj?.price) as string | number | undefined,
+            String(offers?.priceCurrency || specObj?.priceCurrency || opts.defaultCurrency)
           );
-          if (!entry?.name || !p) continue;
+          if (!entry.name || !p || !isSupportedCurrency(p.currency, fx.ratesFromEur)) continue;
+          const itemTitle = String(entry.name);
           const itemUrl =
             typeof entry.url === "string" && entry.url.startsWith("http")
               ? entry.url
               : opts.directUrl;
+          if (!isRelevantToQuery(query, itemTitle, itemUrl, "")) continue;
+          const agg = entry.aggregateRating && typeof entry.aggregateRating === "object"
+            ? (entry.aggregateRating as Record<string, unknown>)
+            : undefined;
+          const brandObj = entry.brand && typeof entry.brand === "object"
+            ? (entry.brand as Record<string, unknown>)
+            : undefined;
           items.push(
             makeProductItem({
               idPrefix: opts.platform,
               index: items.length,
-              title: String(entry.name),
-              brand: String(entry.brand?.name || entry.brand || opts.siteDomain),
+              title: itemTitle,
+              brand: typeof entry.brand === "string" ? entry.brand : String(brandObj?.name || ""),
               platform: opts.platform,
               channelType: "marketplace",
               url: itemUrl,
@@ -1253,8 +1470,8 @@ export async function scrapeBolAndAllegroAndWalmartProxy(
               rawCurrency: p.currency,
               regionCode: opts.regionCode,
               countryCode: opts.countryCode,
-              rating: parseRating(entry.aggregateRating?.ratingValue),
-              reviewCount: parseCountInt(entry.aggregateRating?.reviewCount),
+              rating: parseRating(agg?.ratingValue as string | number | undefined),
+              reviewCount: parseCountInt(agg?.reviewCount as string | number | undefined),
               fulfillment: opts.fulfillment,
               methodology: `Extracted ${opts.siteDomain} JSON-LD catalog listings.`,
               fx,

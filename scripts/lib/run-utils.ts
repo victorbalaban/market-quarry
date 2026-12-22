@@ -217,15 +217,57 @@ export function recordRunStage(params: {
 
 export function detectAntiBotOrCaptcha(text: string): boolean {
   const lower = text.toLowerCase();
-  return (
+  // Explicit challenge / block-page phrases (safe to match anywhere)
+  if (
     lower.includes("enter the characters you see below") ||
     lower.includes("type the characters you see in this image") ||
+    lower.includes("verify you are human") ||
+    lower.includes("unusual traffic from your computer") ||
+    lower.includes("captcha-delivery.com") ||
+    lower.includes("our systems have detected unusual traffic")
+  ) {
+    return true;
+  }
+
+  // Title-based interstitial checks (Cloudflare / Akamai / PerimeterX / Amazon bot walls)
+  const titleMatch = lower.match(/<title[^>]*>([\s\S]{0,160}?)<\/title>/);
+  const title = titleMatch ? titleMatch[1] : "";
+  if (
+    title.includes("just a moment") ||
+    title.includes("attention required") ||
+    title.includes("access denied") ||
+    title.includes("robot check") ||
+    title.includes("are you a robot") ||
+    title.includes("security check") ||
+    title.includes("verificare de securitate")
+  ) {
+    return true;
+  }
+
+  // Widget markers (g-recaptcha / hcaptcha / cf-turnstile) appear legitimately inside
+  // contact forms, newsletter widgets, and Shopify/WooCommerce/Magento JS bundles.
+  // Only treat them as a bot gate when the page lacks real storefront/SERP markup.
+  const hasWidgetMarker =
     lower.includes("g-recaptcha") ||
     lower.includes("cf-turnstile") ||
-    lower.includes("hcaptcha") ||
-    lower.includes("verify you are human") ||
-    lower.includes("unusual traffic from your computer")
-  );
+    lower.includes("hcaptcha");
+  if (!hasWidgetMarker) return false;
+
+  const looksLikeRealContent =
+    lower.includes("application/ld+json") ||
+    lower.includes("cdn.shopify.com") ||
+    lower.includes("woocommerce") ||
+    lower.includes("adaugă în coș") ||
+    lower.includes("adauga in cos") ||
+    lower.includes("add to cart") ||
+    lower.includes("in den warenkorb") ||
+    lower.includes("ajouter au panier") ||
+    lower.includes("product-item") ||
+    lower.includes("price-box") ||
+    lower.includes('id="rso"') ||
+    lower.includes('id="search"');
+
+  return !looksLikeRealContent;
 }
 
 export function isPrivateOrLocalIp(ip: string): boolean {
@@ -410,4 +452,174 @@ export function writeJsonPretty(filePath: string, data: unknown) {
     fs.mkdirSync(dir, { recursive: true });
   }
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
+}
+
+const TRACKING_QUERY_PARAMS = [
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_term",
+  "utm_content",
+  "fbclid",
+  "gclid",
+  "yclid",
+  "mc_cid",
+  "mc_eid",
+  "ref",
+  "srsltid",
+];
+
+/**
+ * Normalizes a product URL for deduplication (removes tracking params, hashes, www., trailing slash).
+ * Also collapses compari.ro long click-redirect URLs to a compact searchable link when present.
+ */
+export function canonicalizeProductUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    u.hash = "";
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    if (host.endsWith(".compari.ro") && u.pathname.includes(".click")) {
+      return `https://www.compari.ro/`;
+    }
+    if (host === "compari.ro" && u.pathname.toLowerCase() === "/jump.php") {
+      const id = u.searchParams.get("Id");
+      if (id) return `https://www.compari.ro/Jump.php?Id=${encodeURIComponent(id)}`;
+    }
+    for (const p of TRACKING_QUERY_PARAMS) {
+      u.searchParams.delete(p);
+    }
+    const cleanPath = u.pathname.replace(/\/+$/, "") || "/";
+    const search = u.searchParams.toString();
+    return `https://${host}${cleanPath}${search ? `?${search}` : ""}`;
+  } catch {
+    return rawUrl.trim().toLowerCase();
+  }
+}
+
+export function buildProductDedupKey(rawUrl: string, rawTitle: string): string {
+  const canonUrl = canonicalizeProductUrl(rawUrl).toLowerCase();
+  const titleKey = sanitizeUntrustedText(rawTitle, 120)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .slice(0, 48);
+  return `${canonUrl}|${titleKey}`;
+}
+
+export interface SearchIndexResult {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+/**
+ * Queries DuckDuckGo HTML first and automatically falls back to Bing HTML search
+ * when DuckDuckGo returns a 202 anti-bot challenge or error.
+ */
+export async function searchWebIndexWithFallback(params: {
+  query: string;
+  kl?: string;
+  maxResults?: number;
+  timeoutMs?: number;
+}): Promise<{
+  ok: boolean;
+  engine: "duckduckgo_html" | "bing_html" | "none";
+  results: SearchIndexResult[];
+  blockedReason?: string;
+}> {
+  const maxResults = params.maxResults ?? 8;
+  const timeoutMs = params.timeoutMs ?? 10000;
+  const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(params.query)}${
+    params.kl ? `&kl=${encodeURIComponent(params.kl)}` : ""
+  }`;
+
+  const ddgRes = await safeFetchText(ddgUrl, timeoutMs);
+  if (ddgRes.ok) {
+    const results: SearchIndexResult[] = [];
+    const regex =
+      /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>)?/g;
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(ddgRes.text)) !== null && results.length < maxResults) {
+      let href = m[1];
+      if (href.includes("uddg=")) {
+        const u = href.match(/uddg=([^&]+)/);
+        if (u) href = decodeURIComponent(u[1]);
+      }
+      if (!isPublicHttpUrl(href)) continue;
+      results.push({
+        title: sanitizeUntrustedText(m[2].replace(/<[^>]+>/g, ""), 200),
+        url: href,
+        snippet: sanitizeUntrustedText((m[3] || "").replace(/<[^>]+>/g, ""), 320),
+      });
+    }
+    if (results.length > 0) {
+      return { ok: true, engine: "duckduckgo_html", results };
+    }
+  }
+
+  // Fallback: Bing HTML search
+  const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(params.query)}`;
+  const bingRes = await safeFetchText(bingUrl, timeoutMs);
+  if (bingRes.ok) {
+    const results: SearchIndexResult[] = [];
+    const blockRegex = /<li[^>]*class="[^"]*\bb_algo\b[^"]*"[^>]*>([\s\S]*?)<\/li>/gi;
+    let b: RegExpExecArray | null;
+    while ((b = blockRegex.exec(bingRes.text)) !== null && results.length < maxResults) {
+      const block = b[1];
+      const linkMatch = block.match(/<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!linkMatch) continue;
+      let href = linkMatch[1].replace(/&amp;/g, "&");
+      try {
+        const parsed = new URL(href);
+        if (parsed.hostname.includes("bing.com") && parsed.pathname.startsWith("/ck/a")) {
+          const encoded = parsed.searchParams.get("u");
+          if (encoded && encoded.startsWith("a1")) {
+            const b64 = encoded.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+            const decoded = Buffer.from(b64, "base64").toString("utf8");
+            if (decoded.startsWith("http")) href = decoded;
+          }
+        }
+      } catch {
+        // Keep raw href
+      }
+      if (!isPublicHttpUrl(href)) continue;
+      const snipMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+      results.push({
+        title: sanitizeUntrustedText(linkMatch[2].replace(/<[^>]+>/g, ""), 200),
+        url: href,
+        snippet: sanitizeUntrustedText((snipMatch?.[1] || "").replace(/<[^>]+>/g, ""), 320),
+      });
+    }
+    if (results.length > 0) {
+      return { ok: true, engine: "bing_html", results };
+    }
+  }
+
+  return {
+    ok: false,
+    engine: "none",
+    results: [],
+    blockedReason: ddgRes.blockedReason || bingRes.blockedReason || "search_unavailable",
+  };
+}
+
+export function parseLocalizedQueriesFlags(flags: Record<string, string>): Partial<Record<RegionCode, string>> {
+  const out: Partial<Record<RegionCode, string>> = {};
+  if (flags["queries-json"] || flags.queriesJson) {
+    try {
+      const parsed = JSON.parse(flags["queries-json"] || flags.queriesJson);
+      if (parsed.RO) out.RO = String(parsed.RO).trim();
+      if (parsed.EU) out.EU = String(parsed.EU).trim();
+      if (parsed.US) out.US = String(parsed.US).trim();
+    } catch {
+      // Ignore malformed JSON flag
+    }
+  }
+  const roQ = flags["query-ro"] || flags.queryRo;
+  const euQ = flags["query-eu"] || flags.queryEu;
+  const usQ = flags["query-us"] || flags.queryUs;
+  if (roQ) out.RO = roQ.trim();
+  if (euQ) out.EU = euQ.trim();
+  if (usQ) out.US = usQ.trim();
+  return out;
 }
